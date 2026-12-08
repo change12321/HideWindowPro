@@ -27,6 +27,7 @@ public partial class App : System.Windows.Application
         AppSettings.MigrateLegacy();
         var settings = AppSettings.Load();
         ThemeService.Apply(settings.Theme);
+        L.Apply(settings.Language);
 
 
         // 软件渲染：实测本机 GPU 驱动每进程多占 ~150MB 内存，且本应用无复杂动画，软件渲染开销可忽略
@@ -37,8 +38,8 @@ public partial class App : System.Windows.Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log(args.Exception);
-            MessageBox.Show($"出错了，但程序不会退出。\n\n{args.Exception.Message}\n\n详情已记录到日志文件。",
-                "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.F($"出错了，但程序不会退出。\n\n{args.Exception.Message}\n\n详情已记录到日志文件。"),
+                L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>

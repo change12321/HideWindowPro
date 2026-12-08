@@ -1,6 +1,7 @@
 <div align="center">
   <h1>隐窗助手 · HideWindowPro</h1>
   <p>用热键隐藏和找回窗口，并在一个面板里管理置顶、透明度和多屏位置。</p>
+  <p>简体中文 · <a href="docs/README.en.md">English</a> · <a href="docs/README.ru.md">Русский</a></p>
   <p><a href="https://github.com/change12321/HideWindowPro/releases/latest">下载 Windows x64 版</a> · <a href="docs/使用说明.md">使用说明</a> · <a href="CHANGELOG.md">版本记录</a></p>
 </div>
 
@@ -16,9 +17,13 @@
 
 ## 下载与运行
 
-从 [Releases](https://github.com/change12321/HideWindowPro/releases/latest) 下载 `HideWindowPro-v1.3.5-win-x64.exe`，双击即可运行。发布包为 Windows x64 自包含版本，已在 Windows 11 x64 实测，无需单独安装 .NET 运行时。EXE 目前没有数字签名，随包 .NET 组件的许可和声明见 [第三方组件说明](docs/third-party/dotnet)。
+从 [Releases](https://github.com/change12321/HideWindowPro/releases/latest) 下载 `HideWindowPro-v1.3.6-win-x64.exe`，双击即可运行。发布包为 Windows x64 自包含版本，已在 Windows 11 x64 实测，无需单独安装 .NET 运行时。EXE 目前没有数字签名，随包 .NET 组件的许可和声明见 [第三方组件说明](docs/third-party/dotnet)。
 
 第一次使用可以右键点击目标窗口标题栏的关闭按钮，再从隐窗助手的「隐藏列表」恢复它。全局热键默认留空，按需要在「设置」中绑定。新建分组仍会尝试分配 `Alt+1`、`Alt+2` 等热键。
+
+## 切换语言
+
+在「设置 → 界面语言」选择 **简体中文、English 或 Русский**。切换即时生效，重启后沿用上次选项。
 
 ## 功能
 

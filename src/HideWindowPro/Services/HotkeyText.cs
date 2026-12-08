@@ -38,7 +38,7 @@ public static class HotkeyText
         var parts = raw.Split(new[] { '+', '＋' }, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0)
         {
-            error = "内容为空";
+            error = L.T("内容为空");
             return false;
         }
 
@@ -65,7 +65,7 @@ public static class HotkeyText
 
             if (main != 0)
             {
-                error = $"只能有一个主键，「{mainName}」和「{t}」重复了";
+                error = L.F($"只能有一个主键，「{mainName}」和「{t}」重复了");
                 return false;
             }
 
@@ -98,23 +98,23 @@ public static class HotkeyText
                 continue;
             }
 
-            error = $"无法识别的键名：{t}";
+            error = L.F($"无法识别的键名：{t}");
             return false;
         }
 
         if (main == 0)
         {
-            error = "缺少主键（比如 T、F5、→）";
+            error = L.T("缺少主键（比如 T、F5、→）");
             return false;
         }
         if (mods == 0 && main is < 0x70 or > 0x7B)
         {
-            error = "至少要有一个 Ctrl / Alt / Shift / Win（F1–F12 可以单独用）";
+            error = L.T("至少要有一个 Ctrl / Alt / Shift / Win（F1–F12 可以单独用）");
             return false;
         }
         if (mods == Win32.MOD_ALT && main == 0x73)   // Alt+F4 会关窗口
         {
-            error = "Alt + F4 会直接关掉窗口，不能用作热键";
+            error = L.T("Alt + F4 会直接关掉窗口，不能用作热键");
             return false;
         }
 
@@ -136,13 +136,13 @@ public static class HotkeyText
              shift = (mods & Win32.MOD_SHIFT) != 0, win = (mods & Win32.MOD_WIN) != 0;
 
         if (ctrl && alt && !shift && !win && vk is >= 0x25 and <= 0x28)
-            return "Ctrl + Alt + 方向键 是显卡驱动的屏幕旋转快捷键，按下去可能把桌面转成竖屏";
+            return L.T("Ctrl + Alt + 方向键 是显卡驱动的屏幕旋转快捷键，按下去可能把桌面转成竖屏");
         if (ctrl && alt && vk == 0x2E)   // Ctrl+Alt+Delete
-            return "Ctrl + Alt + Delete 是系统保留组合，注册必然失败";
+            return L.T("Ctrl + Alt + Delete 是系统保留组合，注册必然失败");
         if (win && vk == 0x4C)           // Win+L
-            return "Win + L 会锁定电脑";
+            return L.T("Win + L 会锁定电脑");
         if (ctrl && alt && vk == 0x1B)   // Ctrl+Alt+Esc
-            return "Ctrl + Alt + Esc 是系统级组合，无法占用";
+            return L.T("Ctrl + Alt + Esc 是系统级组合，无法占用");
         return null;
     }
 }

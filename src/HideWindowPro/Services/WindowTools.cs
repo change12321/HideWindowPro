@@ -15,7 +15,7 @@ public static class WindowTools
     {
         if (Win32.IsHungAppWindow(h))
         {
-            msg = "窗口暂未响应，请稍后重试";
+            msg = L.T("窗口暂未响应，请稍后重试");
             return false;
         }
 
@@ -25,19 +25,19 @@ public static class WindowTools
             // 5 = ERROR_ACCESS_DENIED：对方完整性级别比我们高（任务管理器、以管理员运行的程序）。
             // 这不是 bug，是 Windows 的 UIPI 拦着 —— 只能让本程序也提权。
             msg = err == 5
-                ? "该窗口以管理员权限运行，需以管理员身份启动本程序才能置顶"
-                : "该窗口拒绝置顶";
+                ? L.T("该窗口以管理员权限运行，需以管理员身份启动本程序才能置顶")
+                : L.T("该窗口拒绝置顶");
             return false;
         }
         if (Win32.IsTopmost(h) != target)
         {
-            msg = target ? "该窗口拒绝置顶" : "该窗口要求保持置顶";
+            msg = target ? L.T("该窗口拒绝置顶") : L.T("该窗口要求保持置顶");
             return false;
         }
 
         if (target) store.SetTopmost(h, pid, title);
         else store.ClearTopmost(h);
-        msg = target ? "已置顶" : "已取消置顶";
+        msg = target ? L.T("已置顶") : L.T("已取消置顶");
         return true;
     }
 
@@ -63,7 +63,7 @@ public static class WindowTools
         var rec = store.Find(h);
         if (Win32.IsHungAppWindow(h))
         {
-            msg = "窗口暂未响应，请稍后重试";
+            msg = L.T("窗口暂未响应，请稍后重试");
             return false;
         }
 
@@ -91,7 +91,7 @@ public static class WindowTools
             int? cur = Win32.GetAlpha(h);
             if (cur is not int ca)
             {
-                msg = "该窗口自己管理透明度";
+                msg = L.T("该窗口自己管理透明度");
                 return false;
             }
             oldEx = Win32.GetExStyle(h);
@@ -104,7 +104,7 @@ public static class WindowTools
             addedByUs = true;
             if (!Win32.HasLayered(h))
             {
-                msg = "该窗口不支持透明度调节";
+                msg = L.T("该窗口不支持透明度调节");
                 return false;
             }
         }
@@ -117,12 +117,12 @@ public static class WindowTools
             // 没生效：把我们刚加的样式退回去，别留一个"半成品"窗口
             if (addedByUs) Win32.SetLayered(h, false);
             else if (previousAppliedAlpha is int previous) Win32.SetAlpha(h, (byte)previous);
-            msg = "该窗口不支持透明度调节（设置未生效）";
+            msg = L.T("该窗口不支持透明度调节（设置未生效）");
             return false;
         }
 
         store.SetAlpha(h, pid, oldEx, oldAlpha, layeredByUs, percent, title);
-        msg = $"不透明度 {percent}%";
+        msg = L.F($"不透明度 {percent}%");
         return true;
     }
 
@@ -131,21 +131,21 @@ public static class WindowTools
         var rec = store.Find(h);
         if (rec == null || rec.Alpha == 0)
         {
-            msg = "不透明度 100%";
+            msg = L.T("不透明度 100%");
             return true;
         }
         // 共用的还原：分层是我们加的 → 去掉并回原样式；本来就是别人的 → 只把原 alpha 还回去
         if (!WindowStateStore.RestoreAlpha(rec))
         {
             msg = !WindowStateStore.IsCurrentWindow(rec)
-                ? "原窗口已关闭"
+                ? L.T("原窗口已关闭")
                 : Win32.IsHungAppWindow(h)
-                    ? "窗口暂未响应，透明度记录已保留，请稍后重试"
-                    : "无法还原透明度，可能权限不足或窗口样式已变化；记录已保留";
+                    ? L.T("窗口暂未响应，透明度记录已保留，请稍后重试")
+                    : L.T("无法还原透明度，可能权限不足或窗口样式已变化；记录已保留");
             return false;
         }
         store.ClearAlpha(h);
-        msg = $"不透明度 {(rec.LayeredByUs ? 100 : Math.Round(rec.OldAlpha * 100 / 255.0))}%";
+        msg = L.F($"不透明度 {(rec.LayeredByUs ? 100 : Math.Round(rec.OldAlpha * 100 / 255.0))}%");
         return true;
     }
 

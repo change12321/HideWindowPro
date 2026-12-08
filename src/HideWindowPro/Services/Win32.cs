@@ -652,6 +652,6 @@ public static class Win32
             int nt = dst.T + (int)Math.Round(ry * Math.Max(0, dh - nh));
             SetWindowBounds(hwnd, nl, nt, nl + nw, nt + nh);
         }
-        return $"已移到显示器 {(idx + 1) % mons.Count + 1}";
+        return L.F($"已移到显示器 {(idx + 1) % mons.Count + 1}");
     }
 }

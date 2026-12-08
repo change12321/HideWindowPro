@@ -14,8 +14,8 @@ public class HotkeySetting
 
 public class GroupInfo
 {
-    public string Name { get; set; } = "新分组";
-    public HotkeySetting Hotkey { get; set; } = new() { Mods = Win32.MOD_ALT, Key = 0, Display = "未设置" };
+    public string Name { get; set; } = L.T("新分组");
+    public HotkeySetting Hotkey { get; set; } = new() { Mods = Win32.MOD_ALT, Key = 0, Display = "" };
     public List<string> Programs { get; set; } = new();
     public bool PreventShow { get; set; } = false;
     public bool MuteOnHide { get; set; } = false;
@@ -24,9 +24,9 @@ public class GroupInfo
 /// <summary>场景：一键切换多个分组的组合</summary>
 public class SceneInfo
 {
-    public string Name { get; set; } = "新场景";
+    public string Name { get; set; } = L.T("新场景");
     public List<int> Groups { get; set; } = new();
-    public HotkeySetting Hotkey { get; set; } = new() { Mods = Win32.MOD_CONTROL | Win32.MOD_ALT, Key = 0, Display = "未设置" };
+    public HotkeySetting Hotkey { get; set; } = new() { Mods = Win32.MOD_CONTROL | Win32.MOD_ALT, Key = 0, Display = "" };
 }
 
 public class AppSettings
@@ -35,6 +35,8 @@ public class AppSettings
     public HotkeySetting ShowLast { get; set; } = new();
     public HotkeySetting ShowAll { get; set; } = new();
     public HotkeySetting Summon { get; set; } = new();
+    public string Language { get; set; } = L.Chinese;
+
     public bool CloseToTray { get; set; } = true;
     public bool AutoStart { get; set; } = false;
     public bool SilentStart { get; set; } = false;
@@ -100,7 +102,7 @@ public class AppSettings
     public static AppSettings Import(string json, AppSettings current, out bool includesStartup)
     {
         if (JsonNode.Parse(json) is not JsonObject imported)
-            throw new JsonException("配置文件应包含一个 JSON 对象。");
+            throw new JsonException(L.T("配置文件应包含一个 JSON 对象。"));
 
         includesStartup = imported.ContainsKey(nameof(AutoStart)) || imported.ContainsKey(nameof(SilentStart));
 
@@ -113,15 +115,16 @@ public class AppSettings
             merged[name] = value?.DeepClone();
             count++;
         }
-        if (count == 0) throw new JsonException("文件中没有可导入的设置。");
+        if (count == 0) throw new JsonException(L.T("文件中没有可导入的设置。"));
         return Deserialize(merged.ToJsonString());
     }
 
     private static AppSettings Deserialize(string json)
     {
         var settings = JsonSerializer.Deserialize<AppSettings>(json)
-            ?? throw new JsonException("配置不能为空。");
+            ?? throw new JsonException(L.T("配置不能为空。"));
 
+        settings.Language = L.Normalize(settings.Language);
         settings.Hide ??= new HotkeySetting();
         settings.ShowLast ??= new HotkeySetting();
         settings.ShowAll ??= new HotkeySetting();
@@ -138,15 +141,15 @@ public class AppSettings
 
         foreach (var group in settings.Groups)
         {
-            if (group == null) throw new JsonException("分组不能为空。");
+            if (group == null) throw new JsonException(L.T("分组不能为空。"));
             group.Programs ??= new List<string>();
             if (group.Programs.Any(string.IsNullOrWhiteSpace))
-                throw new JsonException("分组程序名称不能为空。");
+                throw new JsonException(L.T("分组程序名称不能为空。"));
             group.Hotkey ??= new HotkeySetting();
         }
         foreach (var scene in settings.Scenes)
         {
-            if (scene == null) throw new JsonException("场景不能为空。");
+            if (scene == null) throw new JsonException(L.T("场景不能为空。"));
             scene.Groups ??= new List<int>();
             scene.Hotkey ??= new HotkeySetting();
         }
@@ -184,24 +187,24 @@ public class AppSettings
         var after = JsonSerializer.SerializeToNode(next)!.AsObject();
         var labels = new Dictionary<string, string>
         {
-            [nameof(Hide)] = "隐藏当前窗口", [nameof(ShowLast)] = "显示最近隐藏",
-            [nameof(ShowAll)] = "全部显示", [nameof(Summon)] = "呼出主窗口",
-            [nameof(Topmost)] = "置顶热键", [nameof(Opacity)] = "透明度热键",
-            [nameof(MoveMonitor)] = "换屏热键", [nameof(CloseToTray)] = "关闭到托盘",
-            [nameof(AutoStart)] = "开机自动启动", [nameof(SilentStart)] = "静默启动",
-            [nameof(RClickCloseHide)] = "右键关闭时隐藏", [nameof(MuteOnHide)] = "隐藏时静音",
-            [nameof(ProtectCoreWindows)] = "误藏保护", [nameof(AutoShowMinutes)] = "自动恢复分钟数",
-            [nameof(Theme)] = "主题", [nameof(OutlineColor)] = "置顶描边",
-            [nameof(Groups)] = "隐藏分组", [nameof(Scenes)] = "场景", [nameof(ProgramPaths)] = "程序路径"
+            [nameof(Hide)] = L.T("隐藏当前窗口"), [nameof(ShowLast)] = L.T("显示最近隐藏"),
+            [nameof(ShowAll)] = L.T("全部显示"), [nameof(Summon)] = L.T("呼出主窗口"),
+            [nameof(Topmost)] = L.T("置顶热键"), [nameof(Opacity)] = L.T("透明度热键"),
+            [nameof(MoveMonitor)] = L.T("换屏热键"), [nameof(CloseToTray)] = L.T("关闭到托盘"),
+            [nameof(AutoStart)] = L.T("开机自动启动"), [nameof(SilentStart)] = L.T("静默启动"),
+            [nameof(RClickCloseHide)] = L.T("右键关闭时隐藏"), [nameof(MuteOnHide)] = L.T("隐藏时静音"),
+            [nameof(ProtectCoreWindows)] = L.T("误藏保护"), [nameof(AutoShowMinutes)] = L.T("自动恢复分钟数"),
+            [nameof(Language)] = L.T("界面语言"), [nameof(Theme)] = L.T("主题"), [nameof(OutlineColor)] = L.T("置顶描边"),
+            [nameof(Groups)] = L.T("隐藏分组"), [nameof(Scenes)] = L.T("场景"), [nameof(ProgramPaths)] = L.T("程序路径")
         };
         var changes = new List<string>();
         foreach (var (name, description) in labels)
         {
             if (JsonNode.DeepEquals(before[name], after[name])) continue;
-            string oldValue = Format(before[name]);
-            string newValue = Format(after[name]);
+            string oldValue = name == nameof(Language) ? L.LanguageName(Language) : Format(before[name]);
+            string newValue = name == nameof(Language) ? L.LanguageName(next.Language) : Format(after[name]);
             changes.Add(oldValue == newValue
-                ? $"{description}：内容更新（{newValue}）"
+                ? L.F($"{description}：内容更新（{newValue}）")
                 : $"{description}：{oldValue} → {newValue}");
         }
         return changes;
@@ -215,19 +218,19 @@ public class AppSettings
                     .Where(name => !string.IsNullOrWhiteSpace(name))
                     .Select(name => name!.Length > 24 ? name[..24] + "…" : name);
                 string summary = string.Join("、", names);
-                return summary.Length == 0 ? $"{list.Count} 项" : $"{list.Count} 项（{summary}{(list.Count > 3 ? "…" : "")}）";
+                return summary.Length == 0 ? L.F($"{list.Count} 项") : L.F($"{list.Count} 项（{summary}{(list.Count > 3 ? "…" : "")}）");
             }
             if (node is JsonObject obj)
             {
                 if (obj.TryGetPropertyValue(nameof(HotkeySetting.Key), out var key))
                     return key?.GetValue<uint>() > 0
-                        ? obj[nameof(HotkeySetting.Display)]?.GetValue<string>() ?? "已设置"
-                        : "未设置";
-                return $"{obj.Count} 项";
+                        ? obj[nameof(HotkeySetting.Display)]?.GetValue<string>() ?? L.T("已设置")
+                        : L.T("未设置");
+                return L.F($"{obj.Count} 项");
             }
             if (node is JsonValue value && value.TryGetValue<bool>(out bool enabled))
-                return enabled ? "开启" : "关闭";
-            return node?.ToString() switch { "Light" => "浅色", "Dark" => "深色", string text => text, _ => "未设置" };
+                return enabled ? L.T("开启") : L.T("关闭");
+            return node?.ToString() switch { "Light" => L.T("浅色"), "Dark" => L.T("深色"), string text => text, _ => L.T("未设置") };
         }
     }
 }

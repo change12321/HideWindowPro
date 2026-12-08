@@ -22,7 +22,7 @@ public class TrayIconService : IDisposable
         _icon = new System.Windows.Forms.NotifyIcon
         {
             Icon = CreateIcon(),
-            Text = "隐窗助手",
+            Text = L.T("隐窗助手"),
             Visible = true
         };
         RebuildMenu();
@@ -39,7 +39,7 @@ public class TrayIconService : IDisposable
         _hiddenCount = hiddenCount;
 
         // 内容没变就不重建：ContextMenuStrip 是重量级对象，每重建一次旧的就多漏一份
-        var sig = hiddenCount + "|" + string.Join("\u0001", groups.Select(g => g.Name))
+        var sig = L.Current + "|" + hiddenCount + "|" + string.Join("\u0001", groups.Select(g => g.Name))
                    + "|" + string.Join("\u0001", scenes.Select(s => s.Name));
         if (sig != _menuSig)
         {
@@ -47,7 +47,7 @@ public class TrayIconService : IDisposable
             RebuildMenu();
         }
 
-        var text = hiddenCount > 0 ? $"隐窗助手 - 已隐藏 {hiddenCount} 个窗口" : "隐窗助手";
+        var text = hiddenCount > 0 ? L.F($"隐窗助手 - 已隐藏 {hiddenCount} 个窗口") : L.T("隐窗助手");
         if (_icon.Text != text) _icon.Text = text;
     }
 
@@ -57,9 +57,9 @@ public class TrayIconService : IDisposable
     {
         var old = _icon.ContextMenuStrip;
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add(_hiddenCount > 0 ? $"打开主窗口（已隐藏 {_hiddenCount}）" : "打开主窗口", null, (_, _) => _openAction());
-        menu.Items.Add("隐藏当前窗口", null, (_, _) => _hideCurrentAction());
-        menu.Items.Add("显示全部隐藏窗口", null, (_, _) => _showAllAction());
+        menu.Items.Add(_hiddenCount > 0 ? L.F($"打开主窗口（已隐藏 {_hiddenCount}）") : L.T("打开主窗口"), null, (_, _) => _openAction());
+        menu.Items.Add(L.T("隐藏当前窗口"), null, (_, _) => _hideCurrentAction());
+        menu.Items.Add(L.T("显示全部隐藏窗口"), null, (_, _) => _showAllAction());
 
         if (_groups.Count > 0)
         {
@@ -67,7 +67,7 @@ public class TrayIconService : IDisposable
             foreach (var (name, toggle) in _groups)
             {
                 var captured = toggle;
-                menu.Items.Add($"组：{name}（切换）", null, (_, _) => captured());
+                menu.Items.Add(L.F($"组：{name}（切换）"), null, (_, _) => captured());
             }
         }
         if (_scenes.Count > 0)
@@ -76,11 +76,11 @@ public class TrayIconService : IDisposable
             foreach (var (name, toggle) in _scenes)
             {
                 var captured = toggle;
-                menu.Items.Add($"场景：{name}（切换）", null, (_, _) => captured());
+                menu.Items.Add(L.F($"场景：{name}（切换）"), null, (_, _) => captured());
             }
         }
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("退出", null, (_, _) => _exitAction());
+        menu.Items.Add(L.T("退出"), null, (_, _) => _exitAction());
         _icon.ContextMenuStrip = menu;
 
         // 旧菜单必须显式释放：只把属性指向新菜单，旧对象持有的 ToolStripItem / 字体 / GDI 资源不会因此归还

@@ -3,14 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ShowActivated="False" Topmost="True"
-        ResizeMode="NoResize" SizeToContent="Height" Width="216"
+        ResizeMode="NoResize" SizeToContent="Height" Width="245"
         WindowStartupLocation="Manual" Focusable="False">
     <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line2}"
             BorderThickness="1" CornerRadius="10" Padding="13,11">
         <Grid>
             <StackPanel x:Name="panelOpacity">
                 <Grid>
-                    <TextBlock Text="不透明度" Foreground="{DynamicResource Sub}" FontSize="11"
+                    <TextBlock Text="{DynamicResource UiOpacity}" Foreground="{DynamicResource Sub}" FontSize="11"
                                VerticalAlignment="Bottom"/>
                     <TextBlock x:Name="txtPercent" Text="100%" HorizontalAlignment="Right"
                                Foreground="{DynamicResource Text}" FontSize="16" FontWeight="Bold"/>
@@ -25,8 +25,8 @@
                         <Border Grid.Column="0" Background="{DynamicResource Accent}" CornerRadius="2"/>
                     </Grid>
                 </Grid>
-                <TextBlock Text="滚轮调节 · Shift 每格 5% · Esc 结束"
-                           Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,9,0,0"/>
+                <TextBlock Text="{DynamicResource UiScrollToAdjustShift5Esc}"
+                           Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,9,0,0" TextWrapping="Wrap"/>
             </StackPanel>
 
             <StackPanel x:Name="panelMessage" Visibility="Collapsed">

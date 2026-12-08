@@ -21,7 +21,7 @@ public partial class MainWindow : Window
                       HotTopmost = 5, HotOpacity = 6, HotMoveMonitor = 7, HotEndOpacity = 8;
     private const int HotGroupBase = 100, HotSceneBase = 300;
     private readonly Dictionary<int, bool> _hkStatus = new();
-    private readonly List<string> _hkFailed = new();   // 被别的程序占用、注册失败的热键名
+    private readonly List<Func<string>> _hkFailed = new();   // 被别的程序占用、注册失败的热键名
 
     // ---------- v1.3 窗口调节 ----------
     private readonly WindowStateStore _winStore = new();
@@ -60,7 +60,7 @@ public partial class MainWindow : Window
     /// <summary>被我们静音的进程 → 引用计数（同进程可能有多个窗口被隐藏，最后一个恢复时才解静音）</summary>
     private readonly Dictionary<uint, int> _mutedCount = new();
     private bool _loading = true;
-    private readonly Dictionary<int, string> _hotkeyErrors = new();
+    private readonly Dictionary<int, Func<string>> _hotkeyErrors = new();
     private Button btnUndoImport = null!;
     private Button btnRepairStartup = null!;
     private TextBlock txtStartupStatus = null!;
@@ -81,6 +81,7 @@ public partial class MainWindow : Window
     private Button btnResetAlpha = null!;
     private ItemsControl lstWindows = null!;
     private TextBlock txtWinEmpty = null!;
+    private ComboBox cmbLanguage = null!;
     private TextBox txtHideKey = null!;
     private TextBox txtShowLastKey = null!;
     private TextBox txtShowAllKey = null!;
@@ -103,6 +104,7 @@ public partial class MainWindow : Window
 
     public MainWindow(AppSettings settings)
     {
+        L.Apply(settings.Language);
         InitializeComponent();
         try   // 用 exe 内嵌图标作为窗口/任务栏图标
         {
@@ -174,6 +176,7 @@ public partial class MainWindow : Window
                 RefreshSegments();
                 break;
             case nameof(PanelSettings):
+                cmbLanguage = (ComboBox)content.FindName(nameof(cmbLanguage));
                 txtHideKey = (TextBox)content.FindName(nameof(txtHideKey));
                 txtShowLastKey = (TextBox)content.FindName(nameof(txtShowLastKey));
                 txtShowAllKey = (TextBox)content.FindName(nameof(txtShowAllKey));
@@ -209,6 +212,7 @@ public partial class MainWindow : Window
         _loading = true;
         try
         {
+            cmbLanguage.SelectedValue = _settings.Language;
             chkCloseToTray.IsChecked = _settings.CloseToTray;
             chkAutoStart.IsChecked = _settings.AutoStart;
             chkSilentStart.IsChecked = _settings.SilentStart;
@@ -326,9 +330,9 @@ public partial class MainWindow : Window
         StartTopmostGuard();
         int unresolvedAlpha = _winStore.Items.Count(record => record.Alpha > 0);
         if (unresolvedAlpha > 0)
-            Dispatcher.BeginInvoke(() => ShowStatus($"有 {unresolvedAlpha} 个窗口的透明度尚未恢复，可在窗口调节页重试。"));
+            Dispatcher.BeginInvoke(() => ShowStatus(L.F($"有 {unresolvedAlpha} 个窗口的透明度尚未恢复，可在窗口调节页重试。")));
         else if (fixedAlpha > 0)
-            Dispatcher.BeginInvoke(() => ShowStatus($"已还原 {fixedAlpha} 个窗口的透明度"));
+            Dispatcher.BeginInvoke(() => ShowStatus(L.F($"已还原 {fixedAlpha} 个窗口的透明度")));
     }
 
     // ---------- 鼠标钩子回调 ----------
@@ -425,28 +429,39 @@ public partial class MainWindow : Window
             var hk = _settings.Groups[i].Hotkey;
             _hkStatus[i] = hk.IsSet && TryRegisterHotKey(HotGroupBase + i, hk.Mods, hk.Key);
             if (hk.IsSet && !_hkStatus[i] && HotkeyText.Danger(hk.Mods, hk.Key) == null)
-                _hkFailed.Add($"分组「{_settings.Groups[i].Name}」");
+                {
+                    var name = _settings.Groups[i].Name;
+                    _hkFailed.Add(() => L.F($"分组「{name}」"));
+                }
         }
         for (int i = 0; i < _settings.Scenes.Count && i < 50; i++)
         {
             var hk = _settings.Scenes[i].Hotkey;
             if (hk.IsSet && !TryRegisterHotKey(HotSceneBase + i, hk.Mods, hk.Key)
                 && HotkeyText.Danger(hk.Mods, hk.Key) == null)
-                _hkFailed.Add($"场景「{_settings.Scenes[i].Name}」");
+                {
+                    var name = _settings.Scenes[i].Name;
+                    _hkFailed.Add(() => L.F($"场景「{name}」"));
+                }
         }
 
+        RefreshHotkeyHint();
+    }
+
+    private void RefreshHotkeyHint()
+    {
         string hint = string.Join(" · ", new[]
         {
-            ("隐藏", _settings.Hide), ("恢复", _settings.ShowLast),
-            ("全显", _settings.ShowAll), ("呼出", _settings.Summon),
+            (L.T("隐藏"), _settings.Hide), (L.T("恢复"), _settings.ShowLast),
+            (L.T("全显"), _settings.ShowAll), (L.T("呼出"), _settings.Summon),
         }.Where(item => item.Item2.IsSet).Select(item => $"{item.Item1}：{item.Item2.Display}"));
         // 注册失败以前是静默的：界面显示着一个热键，按下去却毫无反应。
         // 把占用情况常驻在提示行里，用户才知道该换一个键。
         if (_hkFailed.Count > 0)
-            hint += $"{(hint.Length > 0 ? " · " : "")}热键被占用：{string.Join("、", _hkFailed)}";
+            hint += L.F($"{(hint.Length > 0 ? " · " : "")}热键被占用：{string.Join("、", _hkFailed.Select(name => name()))}");
         txtHint.Text = hint;
         if (_store.Items.Count == 0)
-            txtEmptySub.Text = _settings.Hide.IsSet ? "按全局热键即可瞬间隐藏当前窗口" : "可在设置中绑定隐藏窗口热键";
+            txtEmptySub.Text = _settings.Hide.IsSet ? L.T("按全局热键即可瞬间隐藏当前窗口") : L.T("可在设置中绑定隐藏窗口热键");
     }
 
     private void Register(int id, string name, HotkeySetting s)
@@ -455,8 +470,8 @@ public partial class MainWindow : Window
         // 危险组合只跳过注册，绝不改写配置：用户在设置页里看到的是他自己设的值。
         string? error = HotkeyText.Danger(s.Mods, s.Key);
         if (error == null && TryRegisterHotKey(id, s.Mods, s.Key)) return;
-        _hotkeyErrors[id] = error ?? "注册失败：此组合键可能已被其他程序占用。";
-        _hkFailed.Add(name);
+        _hotkeyErrors[id] = () => HotkeyText.Danger(s.Mods, s.Key) ?? L.T("注册失败：此组合键可能已被其他程序占用。");
+        _hkFailed.Add(() => L.T(name));
     }
 
     /// <summary>统一的注册入口：危险组合一律不注册，其余交给系统</summary>
@@ -482,7 +497,7 @@ public partial class MainWindow : Window
 
         if (_settings.ProtectCoreWindows && Win32.IsProtectedWindow(hwnd))
         {
-            ShowStatus("已跳过：桌面 / 任务栏 / 任务管理器等关键窗口受保护");
+            ShowStatus(L.T("已跳过：桌面 / 任务栏 / 任务管理器等关键窗口受保护"));
             return false;
         }
 
@@ -544,12 +559,12 @@ public partial class MainWindow : Window
             _store.Remove(item);
             RefreshHiddenView();
             UpdateNav();
-            if (!silent) ShowStatus("原窗口已关闭，已清理记录。");
+            if (!silent) ShowStatus(L.T("原窗口已关闭，已清理记录。"));
             return false;
         }
         if (Win32.IsHungAppWindow(item.Handle))
         {
-            if (!silent) ShowStatus("窗口暂未响应，记录已保留，请稍后重试。");
+            if (!silent) ShowStatus(L.T("窗口暂未响应，记录已保留，请稍后重试。"));
             return false;
         }
 
@@ -562,7 +577,7 @@ public partial class MainWindow : Window
 
         // ShowWindowAsync returns before the target thread processes the request.
         item.RestoreRequested = true;
-        if (!silent) ShowStatus("窗口尚未恢复，已保留记录，可以稍后重试。");
+        if (!silent) ShowStatus(L.T("窗口尚未恢复，已保留记录，可以稍后重试。"));
         return false;
     }
 
@@ -608,8 +623,8 @@ public partial class MainWindow : Window
         }
         finally { _store.EndBatch(); }
         int pending = _store.Items.Count;
-        if (pending > 0) ShowStatus($"已恢复 {restored} 个窗口，{pending} 个尚未恢复，记录已保留。");
-        else if (total > 0) ShowStatus($"已恢复 {restored} 个窗口");
+        if (pending > 0) ShowStatus(L.F($"已恢复 {restored} 个窗口，{pending} 个尚未恢复，记录已保留。"));
+        else if (total > 0) ShowStatus(L.F($"已恢复 {restored} 个窗口"));
     }
 
 
@@ -741,7 +756,7 @@ public partial class MainWindow : Window
                       : Win32.GetAlpha(h) is int raw ? Math.Clamp((int)Math.Round(raw * 100 / 255.0), 1, 100)
                       : 100;
             bool canOpacity = WindowTools.CanAdjustOpacity(h);
-            string note = canOpacity ? "" : "自己管理透明度";
+            string note = canOpacity ? "" : L.T("自己管理透明度");
             int mon = WindowTools.MonitorNumber(h);
             bool min = Win32.IsIconic(h);
             string label = string.IsNullOrEmpty(exe) ? proc : exe;
@@ -774,8 +789,8 @@ public partial class MainWindow : Window
 
     private void RefreshSegments()
     {
-        txtSegAdjusted.Text = $"已调节 {_adjustedCount}";
-        txtSegTodo.Text = $"未调节 {Math.Max(0, _totalWindows - _adjustedCount)}";
+        txtSegAdjusted.Text = L.F($"已调节 {_adjustedCount}");
+        txtSegTodo.Text = L.F($"未调节 {Math.Max(0, _totalWindows - _adjustedCount)}");
 
         segAdjusted.Background = _showAdjusted
             ? (System.Windows.Media.Brush)FindResource("Soft") : System.Windows.Media.Brushes.Transparent;
@@ -788,7 +803,7 @@ public partial class MainWindow : Window
         btnResetTop.IsEnabled = _winStore.HasTopmost;
         btnResetAlpha.IsEnabled = _winStore.HasAlpha;
 
-        txtNavWindows.Text = _adjustedCount > 0 ? $"窗口调节 ({_adjustedCount})" : "窗口调节";
+        txtNavWindows.Text = _adjustedCount > 0 ? L.F($"窗口调节 ({_adjustedCount})") : L.T("窗口调节");
     }
 
     private void UpdateWinEmptyState()
@@ -797,8 +812,8 @@ public partial class MainWindow : Window
         txtWinEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         if (!empty) return;
         txtWinEmpty.Text = _showAdjusted
-            ? "还没有调节过窗口\n用热键置顶当前窗口，或调低它的透明度"
-            : "所有可见窗口都已调节";
+            ? L.T("还没有调节过窗口\n用热键置顶当前窗口，或调低它的透明度")
+            : L.T("所有可见窗口都已调节");
     }
 
     private void SetSegment(bool adjusted)
@@ -817,7 +832,7 @@ public partial class MainWindow : Window
         if (((Button)sender).DataContext is not WindowRow row) return;
         if (!Win32.IsWindow(row.Handle))
         {
-            ShowStatus("该窗口已经关闭");
+            ShowStatus(L.T("该窗口已经关闭"));
             RefreshWindowList();
             return;
         }
@@ -832,13 +847,13 @@ public partial class MainWindow : Window
         if (sender is not Button btn || btn.DataContext is not WindowRow row) return;
         if (!Win32.IsWindow(row.Handle))
         {
-            ShowStatus("该窗口已经关闭");
+            ShowStatus(L.T("该窗口已经关闭"));
             RefreshWindowList();
             return;
         }
         if (!row.CanOpacity)
         {
-            ShowStatus("该窗口自己管理透明度，无法调节");
+            ShowStatus(L.T("该窗口自己管理透明度，无法调节"));
             return;
         }
 
@@ -958,8 +973,8 @@ public partial class MainWindow : Window
     {
         pnlOutlineColors.Children.Clear();
         foreach (var (key, name, hex) in TopmostOutline.Palette)
-            pnlOutlineColors.Children.Add(MakeColorChip(key, name, hex));
-        pnlOutlineColors.Children.Add(MakeColorChip(TopmostOutline.NoneKey, "无边框", null, isNone: true));
+            pnlOutlineColors.Children.Add(MakeColorChip(key, L.T(name), hex));
+        pnlOutlineColors.Children.Add(MakeColorChip(TopmostOutline.NoneKey, L.T("无边框"), null, isNone: true));
         SyncOutlineChipSelection();
     }
 
@@ -980,8 +995,8 @@ public partial class MainWindow : Window
         if (PanelSettings.Content == null) return;
         bool admin = IsRunningAsAdmin();
         txtAdminState.Text = admin
-            ? "已提权，任务管理器这类窗口也能置顶"
-            : "未提权：任务管理器等以管理员运行的程序无法置顶";
+            ? L.T("已提权，任务管理器这类窗口也能置顶")
+            : L.T("未提权：任务管理器等以管理员运行的程序无法置顶");
         btnElevate.Visibility = admin ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -990,7 +1005,7 @@ public partial class MainWindow : Window
         string? exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe))
         {
-            ShowStatus("找不到本程序的路径");
+            ShowStatus(L.T("找不到本程序的路径"));
             return;
         }
 
@@ -1006,12 +1021,12 @@ public partial class MainWindow : Window
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            ShowStatus("已取消提权");    // 用户点了「否」
+            ShowStatus(L.T("已取消提权"));    // 用户点了「否」
             return;
         }
         catch (Exception ex)
         {
-            ShowStatus($"提权失败：{ex.Message}");
+            ShowStatus(L.F($"提权失败：{ex.Message}"));
             return;
         }
 
@@ -1104,7 +1119,7 @@ public partial class MainWindow : Window
         _settings.Save();
         _outline?.SetColor(_settings.OutlineColor);
         SyncOutlineChipSelection();
-        ShowStatus(key == TopmostOutline.NoneKey ? "置顶标识：不描边" : "置顶标识已更新");
+        ShowStatus(key == TopmostOutline.NoneKey ? L.T("置顶标识：不描边") : L.T("置顶标识已更新"));
     }
 
     private void BtnResetTop_Click(object sender, RoutedEventArgs e)
@@ -1124,8 +1139,8 @@ public partial class MainWindow : Window
             if (!Win32.IsHungAppWindow(h) && Win32.SetTopmost(h, false, true, out _) && !Win32.IsTopmost(h)) { n++; _winStore.ClearTopmost(h); }
             else failed++;
         }
-        ShowStatus(failed > 0 ? $"已取消 {n} 个，{failed} 个窗口拒绝取消置顶"
-                              : n > 0 ? $"已取消 {n} 个窗口的置顶" : "没有可取消的置顶");
+        ShowStatus(failed > 0 ? L.F($"已取消 {n} 个，{failed} 个窗口拒绝取消置顶")
+                              : n > 0 ? L.F($"已取消 {n} 个窗口的置顶") : L.T("没有可取消的置顶"));
         RefreshWindowList();
     }
 
@@ -1134,8 +1149,8 @@ public partial class MainWindow : Window
         _winStore.Prune();
         int count = _winStore.RestoreAllAlpha();
         int failed = _winStore.Items.Count(record => record.Alpha > 0);
-        ShowStatus(failed > 0 ? $"已恢复 {count} 个窗口，{failed} 个恢复失败，记录已保留。"
-                           : count > 0 ? $"已恢复 {count} 个窗口的透明度" : "没有可恢复的透明度");
+        ShowStatus(failed > 0 ? L.F($"已恢复 {count} 个窗口，{failed} 个恢复失败，记录已保留。")
+                           : count > 0 ? L.F($"已恢复 {count} 个窗口的透明度") : L.T("没有可恢复的透明度"));
         RefreshWindowList();
     }
 
@@ -1150,12 +1165,12 @@ public partial class MainWindow : Window
         title = "";
         pid = 0;
 
-        if (h == IntPtr.Zero || h == _hwnd) { Flash("请先切到要调节的窗口"); return false; }
-        if (!Win32.IsWindowVisible(h) || Win32.IsCloaked(h)) { Flash("当前窗口不可操作"); return false; }
+        if (h == IntPtr.Zero || h == _hwnd) { Flash(L.T("请先切到要调节的窗口")); return false; }
+        if (!Win32.IsWindowVisible(h) || Win32.IsCloaked(h)) { Flash(L.T("当前窗口不可操作")); return false; }
 
         title = Win32.GetWindowTitle(h);
-        if (title.Length == 0) { Flash("当前窗口没有标题，无法操作"); return false; }
-        if (Win32.IsProtectedWindow(h)) { Flash("这是系统关键窗口，不受管理"); return false; }
+        if (title.Length == 0) { Flash(L.T("当前窗口没有标题，无法操作")); return false; }
+        if (Win32.IsProtectedWindow(h)) { Flash(L.T("这是系统关键窗口，不受管理")); return false; }
 
         var (p, _, _) = GetProcInfo(h);
         pid = p;
@@ -1174,7 +1189,7 @@ public partial class MainWindow : Window
     {
         if (!TryGetTargetWindow(out var h, out var title, out _)) return;
         string? r = WindowTools.MoveToNextMonitor(h);
-        Flash(r ?? "只有一块显示器，无需切换", title);
+        Flash(r ?? L.T("只有一块显示器，无需切换"), title);
         if (PanelWindows.Visibility == Visibility.Visible) RefreshWindowList();
     }
 
@@ -1184,7 +1199,7 @@ public partial class MainWindow : Window
         if (_opTarget != IntPtr.Zero) { EndOpacityAdjust(applyPending: true); return; }
 
         if (!TryGetTargetWindow(out var h, out var title, out var pid)) return;
-        if (!WindowTools.CanAdjustOpacity(h)) { Flash("该窗口自己管理透明度", title); return; }
+        if (!WindowTools.CanAdjustOpacity(h)) { Flash(L.T("该窗口自己管理透明度"), title); return; }
 
         _opTarget = h;
         _opPid = pid;
@@ -1403,15 +1418,15 @@ public partial class MainWindow : Window
         switch (tag)
         {
             case "nav:main":
-                list.Add(("隐藏当前窗口", _settings.Hide.Display));
-                list.Add(("显示最近隐藏", _settings.ShowLast.Display));
-                list.Add(("全部显示", _settings.ShowAll.Display));
-                list.Add(("呼出主窗口", _settings.Summon.Display));
+                list.Add((L.T("隐藏当前窗口"), _settings.Hide.Display));
+                list.Add((L.T("显示最近隐藏"), _settings.ShowLast.Display));
+                list.Add((L.T("全部显示"), _settings.ShowAll.Display));
+                list.Add((L.T("呼出主窗口"), _settings.Summon.Display));
                 break;
             case "nav:windows":
-                list.Add(("置顶 / 取消置顶", _settings.Topmost.Display));
-                list.Add(("透明度（滚轮调）", _settings.Opacity.Display));
-                list.Add(("切换到下一块屏", _settings.MoveMonitor.Display));
+                list.Add((L.T("置顶 / 取消置顶"), _settings.Topmost.Display));
+                list.Add((L.T("透明度（滚轮调）"), _settings.Opacity.Display));
+                list.Add((L.T("切换到下一块屏"), _settings.MoveMonitor.Display));
                 break;
         }
         // 未设置的也留下：浮层的用处是告诉人"这里有个热键"，把没设的整条抹掉会让人以为这页没功能
@@ -1423,7 +1438,7 @@ public partial class MainWindow : Window
         navTipBody.Children.Clear();
         navTipBody.Children.Add(new TextBlock
         {
-            Text = tag == "nav:main" ? "隐藏" : "窗口调节",
+            Text = tag == "nav:main" ? L.T("隐藏") : L.T("窗口调节"),
             FontSize = 11,
             Foreground = (System.Windows.Media.Brush)FindResource("Sub"),
             Margin = new Thickness(0, 0, 0, 8),
@@ -1431,7 +1446,7 @@ public partial class MainWindow : Window
 
         foreach (var (name, key) in items)
         {
-            bool unset = string.IsNullOrEmpty(key) || key == "未设置";
+            bool unset = string.IsNullOrEmpty(key) || key == L.T("未设置");
             var g = new Grid { Margin = new Thickness(0, 0, 0, 5) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1444,7 +1459,7 @@ public partial class MainWindow : Window
             };
             var k = new TextBlock
             {
-                Text = unset ? "未设置" : key, FontSize = 11,
+                Text = unset ? L.T("未设置") : key, FontSize = 11,
                 Foreground = (System.Windows.Media.Brush)FindResource("Sub"),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 FontFamily = unset
@@ -1531,7 +1546,7 @@ public partial class MainWindow : Window
         {
             Index = i,
             Name = s.Name,
-            HotkeyDisplay = s.Hotkey.Display,
+            HotkeyDisplay = s.Hotkey.IsSet ? s.Hotkey.Display : L.T("未设置"),
         }).ToList();
     }
 
@@ -1562,7 +1577,7 @@ public partial class MainWindow : Window
     {
         if (_settings.Groups.Count == 0)
         {
-            MessageBox.Show("请先创建至少一个分组，再新建场景。", "隐窗助手",
+            MessageBox.Show(L.T("请先创建至少一个分组，再新建场景。"), L.T("隐窗助手"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1598,9 +1613,9 @@ public partial class MainWindow : Window
         int sel = lstGroups.SelectedIndex;
         lstGroups.ItemsSource = null;
         lstGroups.ItemsSource = _settings.Groups
-            .Select((g, i) => $"{g.Name}    ⌨ {g.Hotkey.Display}").ToList();
+            .Select((g, i) => $"{g.Name}    ⌨ {(g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置"))}").ToList();
         GroupDetail.Visibility = _settings.Groups.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        txtNavGroups.Text = $"隐藏分组 ({_settings.Groups.Count})";
+        txtNavGroups.Text = L.F($"隐藏分组 ({_settings.Groups.Count})");
         if (_settings.Groups.Count > 0)
         {
             if (sel < 0 || sel >= _settings.Groups.Count) sel = 0;
@@ -1618,7 +1633,7 @@ public partial class MainWindow : Window
         {
             var g = _settings.Groups[_selGroup];
             txtGroupName.Text = g.Name;
-            txtGroupKey.Text = g.Hotkey.Display;
+            txtGroupKey.Text = g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置");
             chkPreventShow.IsChecked = g.PreventShow;
             chkGroupMute.IsChecked = g.MuteOnHide;
             lstGroupPrograms.ItemsSource = null;
@@ -1631,9 +1646,9 @@ public partial class MainWindow : Window
             }).ToList();
             txtGroupHint.Text =
                 (_hkStatus.TryGetValue(_selGroup, out var ok)
-                    ? (ok ? "热键已生效" : $"⚠ 热键 {g.Hotkey.Display} 注册失败（可能被其它软件占用），请换一个组合键")
-                    : "热键未设置")
-                + $" · 组内 {g.Programs.Count} 个程序";
+                    ? (ok ? L.T("热键已生效") : L.F($"⚠ 热键 {g.Hotkey.Display} 注册失败（可能被其它软件占用），请换一个组合键"))
+                    : L.T("热键未设置"))
+                + L.F($" · 组内 {g.Programs.Count} 个程序");
         }
         _updatingDetail = false;
     }
@@ -1655,7 +1670,7 @@ public partial class MainWindow : Window
     private void BtnNewGroup_Click(object sender, RoutedEventArgs e)
     {
         int n = _settings.Groups.Count;
-        var g = new GroupInfo { Name = $"组 {n + 1}" };
+        var g = new GroupInfo { Name = L.F($"组 {n + 1}") };
         if (n < 9)
         {
             var hk = new HotkeySetting
@@ -1718,7 +1733,7 @@ public partial class MainWindow : Window
             if (sel < _settings.Groups.Count)
             {
                 lstGroups.ItemsSource = _settings.Groups
-                    .Select((g, i) => $"{g.Name}    ⌨ {g.Hotkey.Display}").ToList();
+                    .Select((g, i) => $"{g.Name}    ⌨ {(g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置"))}").ToList();
                 lstGroups.SelectedIndex = sel;
             }
             RefreshTray();   // 托盘菜单里的分组名也要跟着更新
@@ -1777,18 +1792,18 @@ public partial class MainWindow : Window
             path = _settings.ProgramPaths.TryGetValue(vm.Token, out var p) ? p : "";
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
-            MessageBox.Show($"找不到 {vm.Name} 的可执行文件路径。\n请在「添加程序」里重新选择该程序，以记录路径。",
-                "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(L.F($"找不到 {vm.Name} 的可执行文件路径。\n请在「添加程序」里重新选择该程序，以记录路径。"),
+                L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
         {
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            ShowStatus($"已启动 {vm.Name}");
+            ShowStatus(L.F($"已启动 {vm.Name}"));
         }
         catch (Exception ex)
         {
-            MessageBox.Show("启动失败：" + ex.Message, "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("启动失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1803,19 +1818,19 @@ public partial class MainWindow : Window
     {
         var dlg = new SaveFileDialog
         {
-            Title = "导出隐窗助手配置",
-            FileName = "隐窗助手配置.json",
-            Filter = "配置文件 (*.json)|*.json",
+            Title = L.T("导出隐窗助手配置"),
+            FileName = L.T("隐窗助手配置.json"),
+            Filter = L.T("配置文件 (*.json)|*.json"),
         };
         if (dlg.ShowDialog() != true) return;
         try
         {
             File.WriteAllText(dlg.FileName, _settings.ToJson());
-            ShowStatus("配置已导出");
+            ShowStatus(L.T("配置已导出"));
         }
         catch (Exception ex)
         {
-            MessageBox.Show("导出失败：" + ex.Message, "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("导出失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1823,8 +1838,8 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "导入隐窗助手配置",
-            Filter = "配置文件 (*.json)|*.json",
+            Title = L.T("导入隐窗助手配置"),
+            Filter = L.T("配置文件 (*.json)|*.json"),
         };
         if (dlg.ShowDialog() != true) return;
         AppSettings imported;
@@ -1835,18 +1850,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show("配置文件读取失败：" + ex.Message, "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("配置文件读取失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         var changes = _settings.DescribeChanges(imported);
         if (changes.Count == 0)
         {
-            ShowStatus("配置没有变化。");
+            ShowStatus(L.T("配置没有变化。"));
             return;
         }
 
-        if (!ConfirmSettingsChanges("导入配置预览", changes, "确认后可用「撤销上次导入」恢复。")) return;
+        if (!ConfirmSettingsChanges(L.T("导入配置预览"), changes, L.T("确认后可用「撤销上次导入」恢复。"))) return;
         try
         {
             _settings.SaveUndo();
@@ -1854,13 +1869,13 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "配置保存失败：" + ex.Message, "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("配置保存失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         ApplyImportedSettings(imported, includesStartup);
         btnUndoImport.IsEnabled = true;
-        ShowStatus("配置已导入，可撤销上次导入。");
+        ShowStatus(L.T("配置已导入，可撤销上次导入。"));
     }
 
     private void BtnUndoImport_Click(object sender, RoutedEventArgs e)
@@ -1869,16 +1884,16 @@ public partial class MainWindow : Window
         {
             var previous = AppSettings.ReadUndo();
             var changes = _settings.DescribeChanges(previous);
-            if (changes.Count > 0 && !ConfirmSettingsChanges("撤销上次导入", changes, "将恢复导入前保存的配置。")) return;
+            if (changes.Count > 0 && !ConfirmSettingsChanges(L.T("撤销上次导入"), changes, L.T("将恢复导入前保存的配置。"))) return;
             previous.SaveOrThrow();
             ApplyImportedSettings(previous, includesStartup: true);
             File.Delete(AppSettings.UndoFile);
             btnUndoImport.IsEnabled = false;
-            ShowStatus("已恢复上次导入前的配置。");
+            ShowStatus(L.T("已恢复上次导入前的配置。"));
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "撤销未完成：" + ex.Message, "隐窗助手", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("撤销未完成：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1890,6 +1905,7 @@ public partial class MainWindow : Window
     {
         var previous = _settings;
         _settings = imported;
+        RefreshInterfaceLanguage();
         if (previous.Groups.Count != imported.Groups.Count ||
             previous.Groups.Where((group, index) => group.Name != imported.Groups[index].Name ||
                 !group.Programs.SequenceEqual(imported.Groups[index].Programs, StringComparer.OrdinalIgnoreCase)).Any())
@@ -1930,8 +1946,8 @@ public partial class MainWindow : Window
         EmptyState.IsHitTestVisible = false;
         if (empty)
         {
-            txtEmptyTitle.Text = "暂无隐藏的窗口";
-            txtEmptySub.Text = _settings.Hide.IsSet ? "按全局热键即可瞬间隐藏当前窗口" : "可在设置中绑定隐藏窗口热键";
+            txtEmptyTitle.Text = L.T("暂无隐藏的窗口");
+            txtEmptySub.Text = _settings.Hide.IsSet ? L.T("按全局热键即可瞬间隐藏当前窗口") : L.T("可在设置中绑定隐藏窗口热键");
         }
         txtBadge.Text = _store.Items.Count.ToString();
     }
@@ -1954,14 +1970,14 @@ public partial class MainWindow : Window
         if (sender is not Button { DataContext: HiddenItem item }) return;
         if (!IsSameWindow(item))
         {
-            ShowStatus("原窗口已不存在。");
+            ShowStatus(L.T("原窗口已不存在。"));
             return;
         }
 
         // 先恢复窗口，让应用自己显示保存提示，再发送普通关闭请求。
         if (!ShowItem(item)) return;
         if (!IsSameWindow(item) || !Win32.RequestClose(item.Handle))
-            ShowStatus("无法发送关闭请求，窗口已显示。");
+            ShowStatus(L.T("无法发送关闭请求，窗口已显示。"));
     }
 
     private void BtnWindowMenu_Click(object sender, RoutedEventArgs e)
@@ -1980,15 +1996,15 @@ public partial class MainWindow : Window
             // 在确认前取得句柄，防止确认期间 PID 被回收后误结束其他程序。
             _ = process.Handle;
             if (!IsSameWindow(item)) return;
-            if (MessageBox.Show(this, $"强制结束「{item.Process}」会关闭该进程的所有窗口，未保存的内容可能丢失。继续吗？",
-                "强制结束进程", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(this, L.F($"强制结束「{item.Process}」会关闭该进程的所有窗口，未保存的内容可能丢失。继续吗？"),
+                L.T("强制结束进程"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (process.HasExited || !IsSameWindow(item)) return;
             process.Kill();
-            ShowStatus("已请求强制结束进程。");
+            ShowStatus(L.T("已请求强制结束进程。"));
         }
         catch (Exception ex)
         {
-            ShowStatus("无法强制结束进程：" + ex.Message);
+            ShowStatus(L.T("无法强制结束进程：") + ex.Message);
         }
     }
 
@@ -2093,7 +2109,7 @@ public partial class MainWindow : Window
             RefreshScenes();
             if (tag == "group")
             {
-                txtGroupKey.Text = s0.Display;
+                txtGroupKey.Text = L.T("未设置");
                 RefreshGroups();
                 RefreshGroupDetail();
             }
@@ -2138,7 +2154,7 @@ public partial class MainWindow : Window
         var danger = HotkeyText.Danger(m, vk);
         if (danger != null)
         {
-            if (!box.IsReadOnly) box.Text = ResolveHotkeySetting(tag)?.Display ?? "";
+            if (!box.IsReadOnly) box.Text = HotkeyBoxText(tag, ResolveHotkeySetting(tag));
             SetHotkeyFeedback(box, danger);
             return;
         }
@@ -2147,8 +2163,8 @@ public partial class MainWindow : Window
         var conflict = FindConflict(tag, m, vk);
         if (conflict != null)
         {
-            if (!box.IsReadOnly) box.Text = ResolveHotkeySetting(tag)?.Display ?? "";
-            SetHotkeyFeedback(box, $"{display} 已被「{conflict}」占用，已保留原热键。");
+            if (!box.IsReadOnly) box.Text = HotkeyBoxText(tag, ResolveHotkeySetting(tag));
+            SetHotkeyFeedback(box, L.F($"{display} 已被「{conflict}」占用，已保留原热键。"));
             return;
         }
 
@@ -2198,16 +2214,16 @@ public partial class MainWindow : Window
         if (key == 0) return null;
         var items = new List<(string Name, HotkeySetting S, string T)>
         {
-            ("隐藏当前窗口", _settings.Hide, "hide"),
-            ("显示最近隐藏", _settings.ShowLast, "showlast"),
-            ("全部显示", _settings.ShowAll, "showall"),
-            ("呼出主窗口", _settings.Summon, "summon"),
-            ("置顶 / 取消置顶", _settings.Topmost, "topmost"),
-            ("透明度调节", _settings.Opacity, "opacity"),
-            ("切换到下一块屏", _settings.MoveMonitor, "movemonitor"),
+            (L.T("隐藏当前窗口"), _settings.Hide, "hide"),
+            (L.T("显示最近隐藏"), _settings.ShowLast, "showlast"),
+            (L.T("全部显示"), _settings.ShowAll, "showall"),
+            (L.T("呼出主窗口"), _settings.Summon, "summon"),
+            (L.T("置顶 / 取消置顶"), _settings.Topmost, "topmost"),
+            (L.T("透明度调节"), _settings.Opacity, "opacity"),
+            (L.T("切换到下一块屏"), _settings.MoveMonitor, "movemonitor"),
         };
-        items.AddRange(_settings.Groups.Select((g, i) => ($"分组「{g.Name}」", g.Hotkey, $"group:{i}")));
-        items.AddRange(_settings.Scenes.Select((s, i) => ($"场景「{s.Name}」", s.Hotkey, $"scene:{i}")));
+        items.AddRange(_settings.Groups.Select((g, i) => (L.F($"分组「{g.Name}」"), g.Hotkey, $"group:{i}")));
+        items.AddRange(_settings.Scenes.Select((s, i) => (L.F($"场景「{s.Name}」"), s.Hotkey, $"scene:{i}")));
 
         bool IsSelf(string t)
         {
@@ -2236,13 +2252,13 @@ public partial class MainWindow : Window
         txtTopmostKey.Text = _settings.Topmost.IsSet ? _settings.Topmost.Display : "";
         txtOpacityKey.Text = _settings.Opacity.IsSet ? _settings.Opacity.Display : "";
         txtMoveKey.Text = _settings.MoveMonitor.IsSet ? _settings.MoveMonitor.Display : "";
-        SetHotkeyFeedback(txtHideKey, _hotkeyErrors.GetValueOrDefault(HotHide));
-        SetHotkeyFeedback(txtShowLastKey, _hotkeyErrors.GetValueOrDefault(HotShowLast));
-        SetHotkeyFeedback(txtShowAllKey, _hotkeyErrors.GetValueOrDefault(HotShowAll));
-        SetHotkeyFeedback(txtSummonKey, _hotkeyErrors.GetValueOrDefault(HotSummon));
-        SetHotkeyFeedback(txtTopmostKey, _hotkeyErrors.GetValueOrDefault(HotTopmost));
-        SetHotkeyFeedback(txtOpacityKey, _hotkeyErrors.GetValueOrDefault(HotOpacity));
-        SetHotkeyFeedback(txtMoveKey, _hotkeyErrors.GetValueOrDefault(HotMoveMonitor));
+        SetHotkeyFeedback(txtHideKey, _hotkeyErrors.GetValueOrDefault(HotHide)?.Invoke());
+        SetHotkeyFeedback(txtShowLastKey, _hotkeyErrors.GetValueOrDefault(HotShowLast)?.Invoke());
+        SetHotkeyFeedback(txtShowAllKey, _hotkeyErrors.GetValueOrDefault(HotShowAll)?.Invoke());
+        SetHotkeyFeedback(txtSummonKey, _hotkeyErrors.GetValueOrDefault(HotSummon)?.Invoke());
+        SetHotkeyFeedback(txtTopmostKey, _hotkeyErrors.GetValueOrDefault(HotTopmost)?.Invoke());
+        SetHotkeyFeedback(txtOpacityKey, _hotkeyErrors.GetValueOrDefault(HotOpacity)?.Invoke());
+        SetHotkeyFeedback(txtMoveKey, _hotkeyErrors.GetValueOrDefault(HotMoveMonitor)?.Invoke());
     }
 
     private void SetHotkeyFeedback(TextBox box, string? message)
@@ -2269,11 +2285,12 @@ public partial class MainWindow : Window
         if (setting == null) return;
 
         var text = box.Text.Trim();
-        if (text == (setting.IsSet ? setting.Display : "")) return;      // 没改动，不必解析
+        var previousText = HotkeyBoxText(tag, setting);
+        if (text == previousText) return;      // 没改动，不必解析
 
         if (!HotkeyText.TryParse(text, out uint mods, out uint vk, out string display, out string error))
         {
-            box.Text = setting.Display;
+            box.Text = previousText;
             SetHotkeyFeedback(box, error);
             return;
         }
@@ -2281,7 +2298,7 @@ public partial class MainWindow : Window
         var danger = HotkeyText.Danger(mods, vk);
         if (danger != null)
         {
-            box.Text = setting.Display;
+            box.Text = previousText;
             SetHotkeyFeedback(box, danger);
             return;
         }
@@ -2295,8 +2312,8 @@ public partial class MainWindow : Window
             var conflict = FindConflict(tag, mods, vk);
             if (conflict != null)
             {
-                box.Text = setting.Display;
-                SetHotkeyFeedback(box, $"{display} 已被「{conflict}」占用，已保留原热键。");
+                box.Text = previousText;
+                SetHotkeyFeedback(box, L.F($"{display} 已被「{conflict}」占用，已保留原热键。"));
                 return;
             }
             setting.Mods = mods; setting.Key = vk; setting.Display = display;
@@ -2308,7 +2325,45 @@ public partial class MainWindow : Window
         RefreshScenes();
     }
 
+    private static string HotkeyBoxText(string tag, HotkeySetting? setting)
+        => setting is { IsSet: true } ? setting.Display : tag == "group" ? L.T("未设置") : "";
+
     // ---------- 设置 ----------
+    private void Language_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || sender is not ComboBox { SelectedValue: string language } ||
+            language == _settings.Language) return;
+
+        _settings.Language = language;
+        _settings.Save();
+        RefreshInterfaceLanguage();
+    }
+
+    private void RefreshInterfaceLanguage()
+    {
+        if (L.Current == _settings.Language) return;
+        EndOpacityAdjust(applyPending: true);
+        navTip.IsOpen = false;
+        opacityPop.IsOpen = false;
+        CloseOverlay();
+        txtStatus.Visibility = Visibility.Collapsed;
+        L.Apply(_settings.Language);
+
+        RefreshHotkeyHint();
+        RefreshKeyBoxes();
+        RefreshGroups();
+        RefreshScenes();
+        RefreshHiddenView();
+        RefreshAdminState();
+        RefreshStartupStatus();
+        if (PanelSettings.Content != null) BuildOutlineColorPicker();
+        _rows.Clear();
+        if (PanelWindows.Content != null) RefreshSegments();
+        RefreshWindowList();
+        RefreshTray();
+        UpdateNav();
+    }
+
     private void ChkAuto_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -2320,7 +2375,7 @@ public partial class MainWindow : Window
     private void ApplyAutoStart()
     {
         try { StartupRegistration.Apply(_settings, Environment.ProcessPath); }
-        catch (Exception ex) { ShowStatus("启动项写入失败：" + ex.Message); }
+        catch (Exception ex) { ShowStatus(L.T("启动项写入失败：") + ex.Message); }
         RefreshStartupStatus();
     }
 
@@ -2337,7 +2392,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            txtStartupStatus.Text = "无法读取启动项：" + ex.Message;
+            txtStartupStatus.Text = L.T("无法读取启动项：") + ex.Message;
             btnRepairStartup.Visibility = Visibility.Visible;
         }
     }

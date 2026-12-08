@@ -88,7 +88,7 @@ public partial class AddProgramsDialog : Window
 
     private void BtnBrowse_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "程序 (*.exe)|*.exe", Title = "选择程序" };
+        var dlg = new OpenFileDialog { Filter = L.T("程序 (*.exe)|*.exe"), Title = L.T("选择程序") };
         if (dlg.ShowDialog(this) == true)
         {
             string token = Path.GetFileName(dlg.FileName).ToLowerInvariant();

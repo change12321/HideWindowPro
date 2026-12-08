@@ -69,7 +69,7 @@ public class WindowRow : INotifyPropertyChanged
 
     public bool IsLow => _alpha < 15;
 
-    public string TopmostText => _topmost ? "取消置顶" : "置顶";
+    public string TopmostText => _topmost ? L.T("取消置顶") : L.T("置顶");
     public string AlphaText => !_canOpacity ? "—" : (_alpha >= 100 ? "100%" : $"{_alpha}%");
     public string MonitorText => _monitor > 0 ? $"{_monitor}" : "—";
 
@@ -79,9 +79,9 @@ public class WindowRow : INotifyPropertyChanged
         {
             var bits = new List<string>();
             if (!string.IsNullOrEmpty(_process)) bits.Add(_process);
-            if (_minimized) bits.Add("最小化");
-            if (_topmost) bits.Add("已置顶");
-            if (_alpha < 100) bits.Add($"不透明度 {_alpha}%");
+            if (_minimized) bits.Add(L.T("最小化"));
+            if (_topmost) bits.Add(L.T("已置顶"));
+            if (_alpha < 100) bits.Add(L.F($"不透明度 {_alpha}%"));
             if (!string.IsNullOrEmpty(_note)) bits.Add(_note);
             return string.Join(" · ", bits);
         }
