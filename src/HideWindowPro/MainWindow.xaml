@@ -1,0 +1,644 @@
+<Window x:Class="HideWindowPro.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="隐窗助手" Height="620" Width="880"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" Background="{DynamicResource Bg}"
+        ResizeMode="CanResize" MinWidth="760" MinHeight="520"
+        ShowInTaskbar="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <DataTemplate x:Key="PanelGroupsTemplate">
+            <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Style="{StaticResource BtnPrimary}" Content="＋ 新建分组" Click="BtnNewGroup_Click"/>
+                        <Button Style="{StaticResource BtnGhost}" Content="删除当前分组" Click="BtnDelGroup_Click"
+                                Margin="10,0,0,0"/>
+                        <Button Style="{StaticResource BtnGhost}" Content="导出配置" Click="BtnExport_Click"
+                                Margin="10,0,0,0"/>
+                        <Button Style="{StaticResource BtnGhost}" Content="导入配置" Click="BtnImport_Click"
+                                Margin="10,0,0,0"/>
+                        <Button x:Name="btnUndoImport" Style="{StaticResource BtnGhost}" Content="撤销上次导入"
+                                Click="BtnUndoImport_Click" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="6">
+                            <ListBox x:Name="lstGroups" Style="{StaticResource LstDark}"
+                                     SelectionChanged="LstGroups_SelectionChanged"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" x:Name="GroupDetail" Margin="14,0,0,0">
+                            <TextBlock Text="组名称" Foreground="{DynamicResource Sub}" FontSize="11" Margin="4,0,0,4"/>
+                            <TextBox x:Name="txtGroupName" Style="{StaticResource TbDark}" Width="240"
+                                     HorizontalAlignment="Left" TextChanged="TxtGroupName_TextChanged"/>
+                            <TextBlock Text="隐藏 / 显示快捷键（点击输入框后按组合键）" Foreground="{DynamicResource Sub}"
+                                       FontSize="11" Margin="4,14,0,4"/>
+                            <TextBox x:Name="txtGroupKey" Style="{StaticResource TbDark}" Width="240" IsReadOnly="True"
+                                     HorizontalAlignment="Left" Cursor="Hand" Tag="group"
+                                     PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                            <CheckBox x:Name="chkGroupMute" Style="{StaticResource ChkDark}" Margin="4,14,0,0"
+                                      Content="隐藏该组时静音这些程序" Checked="ChkGroupMute_Changed" Unchecked="ChkGroupMute_Changed"/>
+                            <CheckBox x:Name="chkPreventShow" Style="{StaticResource ChkDark}" Margin="4,10,0,0"
+                                      Content="防止被隐藏的程序自动弹回" Checked="ChkPreventShow_Changed" Unchecked="ChkPreventShow_Changed"/>
+                            <TextBlock Text="分组内程序（无论是否运行都固定保留）" Foreground="{DynamicResource Sub}"
+                                       FontSize="11" Margin="4,16,0,6"/>
+                            <Border Background="{DynamicResource Card}" CornerRadius="10" Padding="4" MinHeight="90">
+                                <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="lstGroupPrograms" Margin="2">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border CornerRadius="6" Padding="10,5" Margin="1">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Image Source="{Binding Icon}" Width="16" Height="16"
+                                                               Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                                                   Foreground="{DynamicResource Text}"
+                                                                   FontSize="12" VerticalAlignment="Center"/>
+                                                        <Button Grid.Column="2" Style="{StaticResource BtnGhost}"
+                                                                Content="启动" Click="BtnLaunchProgram_Click" Margin="0,0,6,0"/>
+                                                        <Button Grid.Column="3" Style="{StaticResource BtnDanger}"
+                                                                Content="移除" Click="BtnRemoveProgram_Click"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="4,12,0,0">
+                                <Button Style="{StaticResource BtnPrimary}" Content="添加程序" Click="BtnAddPrograms_Click"
+                                        MinWidth="100"/>
+                                <Button Style="{StaticResource BtnGhost}" Content="测试：隐藏/显示切换"
+                                        Click="BtnTestGroup_Click" Margin="10,0,0,0"/>
+                                <TextBlock x:Name="txtGroupHint" Text="" Foreground="{DynamicResource Sub}" FontSize="11"
+                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PanelWindowsTemplate">
+            <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="segAdjusted" CornerRadius="7" Padding="12,6" Cursor="Hand"
+                                    Background="{DynamicResource Soft}" MouseLeftButtonDown="SegAdjusted_Click">
+                                <TextBlock x:Name="txtSegAdjusted" Text="已调节 0"
+                                           Foreground="{DynamicResource Text}" FontSize="12"/>
+                            </Border>
+                            <Border x:Name="segTodo" CornerRadius="7" Padding="12,6" Cursor="Hand"
+                                    Background="Transparent" Margin="6,0,0,0" MouseLeftButtonDown="SegTodo_Click">
+                                <TextBlock x:Name="txtSegTodo" Text="未调节 0"
+                                           Foreground="{DynamicResource Sub}" FontSize="12"/>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="btnResetTop" Style="{StaticResource BtnGhost}"
+                                    Content="全部取消置顶" Click="BtnResetTop_Click"/>
+                            <Button x:Name="btnResetAlpha" Style="{StaticResource BtnGhost}"
+                                    Content="全部恢复透明度" Click="BtnResetAlpha_Click" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="{DynamicResource Card}" CornerRadius="12" Padding="6">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="lstWindows" Margin="4" AlternationCount="2">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="row" CornerRadius="8" Padding="12,7" Margin="2,2,2,0"
+                                                    Background="Transparent">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Grid Grid.Column="0" Width="40" Height="28">
+                                                        <Border CornerRadius="6" Background="{DynamicResource Soft}">
+                                                            <TextBlock Text="{Binding Initial}"
+                                                                       Foreground="{DynamicResource Accent}"
+                                                                       FontSize="13" FontWeight="Bold"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <Border CornerRadius="6" ClipToBounds="True">
+                                                            <Image Source="{Binding Icon}" Stretch="Uniform"/>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <StackPanel Grid.Column="1" Margin="10,0,8,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   Foreground="{DynamicResource Text}" FontSize="13"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock x:Name="sub" Text="{Binding SubText}"
+                                                                   Foreground="{DynamicResource Sub}" FontSize="11"
+                                                                   Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                                VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource BtnGhost}"
+                                                                Content="{Binding TopmostText}" MinWidth="86"
+                                                                Click="BtnTopmost_Click"/>
+                                                        <Button Style="{StaticResource BtnGhost}"
+                                                                Content="{Binding AlphaText}" MinWidth="56"
+                                                                Margin="6,0,0,0" Click="BtnOpacity_Click"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <Trigger Property="ItemsControl.AlternationIndex" Value="0">
+                                                    <Setter TargetName="row" Property="Background"
+                                                            Value="{DynamicResource RowAlt}"/>
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsLow}" Value="True">
+                                                    <Setter TargetName="sub" Property="Foreground"
+                                                            Value="{DynamicResource Danger}"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock x:Name="txtWinEmpty" Text="" Foreground="{DynamicResource Sub}"
+                                       FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       TextAlignment="Center" MaxWidth="380" TextWrapping="Wrap"
+                                       IsHitTestVisible="False" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PanelSettingsTemplate">
+            <ScrollViewer
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="4,0,0,0">
+                        <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="全局热键" Foreground="{DynamicResource Text}" FontSize="14"
+                                           FontWeight="Bold" Margin="0,0,0,4"/>
+                                <TextBlock Text="点击输入框后按下组合键即可生效（含 Alt / Ctrl / Shift / Win）"
+                                           Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,0,0,14"/>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="隐藏当前窗口" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtHideKey" Style="{StaticResource TbDark}"
+                                             IsReadOnly="True" Cursor="Hand" Tag="hide"
+                                             PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="显示最近隐藏" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtShowLastKey" Style="{StaticResource TbDark}"
+                                             IsReadOnly="True" Cursor="Hand" Tag="showlast"
+                                             PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="全部显示" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtShowAllKey" Style="{StaticResource TbDark}"
+                                             IsReadOnly="True" Cursor="Hand" Tag="showall"
+                                             PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="呼出主窗口" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtSummonKey" Style="{StaticResource TbDark}"
+                                             IsReadOnly="True" Cursor="Hand" Tag="summon"
+                                             PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,12"/>
+                                <TextBlock Text="窗口调节（作用于当前前台窗口）"
+                                           Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,0,0,4"/>
+                                <TextBlock Text="可以先按组合键，也可以直接打字输入（如 Ctrl+Alt+T）"
+                                           Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,0,0,12"/>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="置顶 / 取消置顶" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtTopmostKey" Style="{StaticResource TbDark}"
+                                             Cursor="Hand" Tag="topmost" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                             LostFocus="HotkeyBox_LostFocus"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="透明度（滚轮调节）" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtOpacityKey" Style="{StaticResource TbDark}"
+                                             Cursor="Hand" Tag="opacity" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                             LostFocus="HotkeyBox_LostFocus"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="220"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="切换到下一块屏" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1"><TextBox x:Name="txtMoveKey" Style="{StaticResource TbDark}"
+                                             Cursor="Hand" Tag="movemonitor" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                             LostFocus="HotkeyBox_LostFocus"/>
+                                        <TextBlock Foreground="#EF4444" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,16,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="置顶标识" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel x:Name="pnlOutlineColors" Grid.Column="1"
+                                                Orientation="Horizontal" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <!-- 任务管理器这类提权窗口，Windows 的 UIPI 不允许低权限进程动它的层级。
+                                     想把它们置顶，本程序自己也得提权，所以给个一键重启。-->
+                                <Grid x:Name="rowAdmin" Margin="0,16,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="160"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="管理员权限" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="txtAdminState" Foreground="{DynamicResource Sub}"
+                                                   FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                   TextWrapping="Wrap"/>
+                                        <Button x:Name="btnElevate" Style="{StaticResource BtnGhost}"
+                                                Content="以管理员身份重启" Padding="12,3" FontSize="12"
+                                                Cursor="Hand" Click="BtnElevate_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="行为" Foreground="{DynamicResource Text}" FontSize="14"
+                                           FontWeight="Bold" Margin="0,0,0,14"/>
+                                <CheckBox x:Name="chkRClickClose" Style="{StaticResource ChkDark}"
+                                          Content="右键点击关闭按钮时隐藏窗口（代替关闭）"
+                                          Margin="0,0,0,12" Checked="ChkRClick_Changed" Unchecked="ChkRClick_Changed"/>
+                                <CheckBox x:Name="chkMuteOnHide" Style="{StaticResource ChkDark}"
+                                          Content="隐藏窗口时静音该程序（按进程）"
+                                          Margin="0,0,0,12" Checked="ChkMute_Changed" Unchecked="ChkMute_Changed"/>
+                                <CheckBox x:Name="chkCloseToTray" Style="{StaticResource ChkDark}"
+                                          Content="点关闭按钮时最小化到托盘（不退出）"
+                                          Margin="0,0,0,12" Checked="ChkTray_Changed" Unchecked="ChkTray_Changed"/>
+                                <CheckBox x:Name="chkProtect" Style="{StaticResource ChkDark}"
+                                          Content="误藏保护（桌面 / 任务栏 / 任务管理器等关键窗口不隐藏）"
+                                          Margin="0,0,0,12" Checked="ChkProtect_Changed" Unchecked="ChkProtect_Changed"/>
+                                <CheckBox x:Name="chkAutoStart" Style="{StaticResource ChkDark}" Content="开机自动启动"
+                                          Margin="0,0,0,12" Checked="ChkAuto_Changed" Unchecked="ChkAuto_Changed"/>
+                                <CheckBox x:Name="chkSilentStart" Style="{StaticResource ChkDark}"
+                                          Content="开机后静默启动（不弹出主窗口）"
+                                          Checked="ChkSilent_Changed" Unchecked="ChkSilent_Changed"/>
+                                <DockPanel Margin="0,8,0,0" LastChildFill="True">
+                                    <Button DockPanel.Dock="Right" x:Name="btnRepairStartup" Style="{StaticResource BtnGhost}"
+                                            Content="同步启动项" Margin="8,0,0,0" Click="BtnRepairStartup_Click"/>
+                                    <TextBlock x:Name="txtStartupStatus" Foreground="{DynamicResource Sub}"
+                                               FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="自动恢复与外观" Foreground="{DynamicResource Text}" FontSize="14"
+                                           FontWeight="Bold" Margin="0,0,0,10"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                    <TextBlock Text="隐藏后自动恢复：" Foreground="{DynamicResource Text}" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox x:Name="txtAutoShow" Style="{StaticResource TbDark}" Width="70"
+                                             Height="30" TextAlignment="Center" TextChanged="TxtAutoShow_TextChanged"/>
+                                    <TextBlock Text="分钟（0 = 不自动恢复）" Foreground="{DynamicResource Sub}" FontSize="11"
+                                               VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="chkLight" Style="{StaticResource ChkDark}"
+                                          Content="浅色主题" Checked="ChkLight_Changed" Unchecked="ChkLight_Changed"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <TextBlock Text="场景（一键切换多个分组）" Foreground="{DynamicResource Text}"
+                                               FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <Button Style="{StaticResource BtnGhost}" Content="＋ 新建场景" HorizontalAlignment="Right"
+                                            Click="BtnNewScene_Click"/>
+                                </Grid>
+                                <TextBlock Text="每个场景可绑定一个热键，把多个分组同时隐藏或同时恢复"
+                                           Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,0,0,10"/>
+                                <ItemsControl x:Name="lstScenes">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Text}"
+                                                           FontSize="13" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Column="1" Style="{StaticResource TbDark}" Width="170"
+                                                         IsReadOnly="True" Cursor="Hand" Text="{Binding HotkeyDisplay}"
+                                                         Tag="{Binding Tag}" PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                                                <Button Grid.Column="2" Style="{StaticResource BtnGhost}" Content="切换"
+                                                        Margin="8,0,0,0" Click="BtnSceneToggle_Click"/>
+                                                <Button Grid.Column="3" Style="{StaticResource BtnDanger}" Content="删除"
+                                                        Margin="8,0,0,0" Click="BtnSceneDelete_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="隐窗助手 v1.3.5 · 数据保存在 %APPDATA%\隐窗助手"
+                                   Foreground="{DynamicResource Sub}" FontSize="11"/>
+                    </StackPanel>
+                </ScrollViewer>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Border CornerRadius="12" Background="{DynamicResource Bg}"
+            BorderBrush="{DynamicResource Line}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="46"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 标题栏 -->
+            <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <StackPanel Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
+                    <Ellipse Width="12" Height="12" Fill="{DynamicResource Accent}" Margin="0,0,10,0"/>
+                    <TextBlock Text="隐窗助手" Foreground="{DynamicResource Text}"
+                               FontSize="14" FontWeight="Bold"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Button Width="40" Height="30" Content="—" Background="Transparent" BorderThickness="0"
+                            Foreground="{DynamicResource Sub}" Cursor="Hand" Click="BtnMin_Click"/>
+                    <Button Width="40" Height="30" Content="✕" Background="Transparent" BorderThickness="0"
+                            Foreground="{DynamicResource Sub}" Cursor="Hand" Click="BtnClose_Click"
+                            FontSize="13"/>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="16,4,16,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="168"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左侧导航 -->
+                <StackPanel Grid.Column="0" Margin="0,6,16,0">
+                    <Border x:Name="NavMain" CornerRadius="8" Background="{DynamicResource Card}"
+                            Padding="14,10" Margin="0,0,0,6" Cursor="Hand" Tag="nav:main"
+                            MouseLeftButtonDown="NavMain_Click"
+                            MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="隐藏列表" Foreground="{DynamicResource Text}" FontSize="13" FontWeight="SemiBold"/>
+                            <Border Background="{DynamicResource Accent}" CornerRadius="9" MinWidth="22" Padding="6,1"
+                                    Margin="8,0,0,0" x:Name="navBadge">
+                                <TextBlock x:Name="txtBadge" Text="0" Foreground="White" FontSize="11"
+                                           TextAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="NavGroups" CornerRadius="8" Background="Transparent"
+                            Padding="14,10" Cursor="Hand" MouseLeftButtonDown="NavGroups_Click" Margin="0,6,0,0"
+                            Tag="nav:groups" MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
+                        <TextBlock x:Name="txtNavGroups" Text="隐藏分组" Foreground="{DynamicResource Sub}" FontSize="13"/>
+                    </Border>
+                    <Border x:Name="NavWindows" CornerRadius="8" Background="Transparent"
+                            Padding="14,10" Cursor="Hand" MouseLeftButtonDown="NavWindows_Click" Margin="0,6,0,0"
+                            Tag="nav:windows" MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
+                        <TextBlock x:Name="txtNavWindows" Text="窗口调节" Foreground="{DynamicResource Sub}" FontSize="13"/>
+                    </Border>
+                    <Border x:Name="NavSettings" CornerRadius="8" Background="Transparent"
+                            Padding="14,10" Cursor="Hand" MouseLeftButtonDown="NavSettings_Click" Margin="0,6,0,0"
+                            Tag="nav:settings" MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
+                        <TextBlock Text="设置" Foreground="{DynamicResource Sub}" FontSize="13"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- 主面板 -->
+                <Grid Grid.Column="1" x:Name="PanelMain">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Background="{DynamicResource Card}" CornerRadius="12" Padding="6">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="lstHidden" Margin="4" AlternationCount="2">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="row" CornerRadius="8" Padding="12,8" Margin="2,2,2,0"
+                                                    Background="Transparent">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- 缩略图 / 首字母 -->
+                                                    <Grid Grid.Column="0" Width="64" Height="36">
+                                                        <Border CornerRadius="6" Background="{DynamicResource Soft}">
+                                                            <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource Accent}"
+                                                                       FontSize="15" FontWeight="Bold" TextAlignment="Center"
+                                                                       VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <Border CornerRadius="6" ClipToBounds="True">
+                                                            <Image Source="{Binding Thumb}" Stretch="UniformToFill"/>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Text}"
+                                                                   FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Process}" Foreground="{DynamicResource Sub}"
+                                                                   FontSize="11" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource BtnGhost}" Content="显示"
+                                                                Margin="0,0,6,0" Click="BtnShowOne_Click"/>
+                                                        <Button Style="{StaticResource BtnGhost}" Content="关闭窗口"
+                                                                Margin="0,0,6,0" Click="BtnCloseOne_Click"/>
+                                                        <Button Style="{StaticResource BtnGhost}" Content="更多"
+                                                                Click="BtnWindowMenu_Click">
+                                                            <Button.ContextMenu>
+                                                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                    <MenuItem Header="强制结束进程…" Click="BtnKillOne_Click"/>
+                                                                </ContextMenu>
+                                                            </Button.ContextMenu>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <Trigger Property="ItemsControl.AlternationIndex" Value="0">
+                                                    <Setter TargetName="row" Property="Background" Value="{DynamicResource RowAlt}"/>
+                                                </Trigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="⌘" FontSize="40" Foreground="{DynamicResource Accent}"
+                                           HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock x:Name="txtEmptyTitle" Text="暂无隐藏的窗口" Foreground="{DynamicResource Text}"
+                                           FontSize="15" FontWeight="SemiBold" TextAlignment="Center"/>
+                            <TextBlock x:Name="txtEmptySub" Text="按全局热键即可瞬间隐藏当前窗口"
+                                       Foreground="{DynamicResource Sub}" FontSize="12" TextAlignment="Center"
+                                       Margin="0,6,0,0" MaxWidth="360" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 底部操作条 -->
+                    <Border Grid.Row="1" Background="{DynamicResource Card}" CornerRadius="12"
+                            Padding="12" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource BtnPrimary}" Content="隐藏当前窗口" Click="BtnHide_Click"
+                                    x:Name="btnHide" MinWidth="130"/>
+                            <Button Style="{StaticResource BtnGhost}" Content="显示最近隐藏" Click="BtnShowLast_Click"
+                                    Margin="10,0,0,0" MinWidth="110"/>
+                            <Button Style="{StaticResource BtnGhost}" Content="全部显示" Click="BtnShowAll_Click"
+                                    Margin="10,0,0,0" MinWidth="90"/>
+                            <TextBlock x:Name="txtHint" Text="" Foreground="{DynamicResource Sub}" FontSize="11"
+                                       VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap" MaxWidth="330"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 分组面板 -->
+                <ContentControl Grid.Column="1" x:Name="PanelGroups" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+
+                <!-- 窗口调节面板 -->
+                <ContentControl Grid.Column="1" x:Name="PanelWindows" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+
+                <!-- 设置面板 -->
+                <ContentControl Grid.Column="1" x:Name="PanelSettings" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            </Grid>
+
+            <!-- 全局状态条：取代会弹成系统通知的托盘气泡。空文本时不占高度，只在主窗口可见时闪现 -->
+            <TextBlock Grid.Row="2" x:Name="txtStatus" Text="" Visibility="Collapsed" Margin="20,0,20,10"
+                       Foreground="{DynamicResource Accent}" FontSize="11"
+                       HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"/>
+
+            <!-- 导航悬停提示：静息时不占任何位置，鼠标停住才浮出 -->
+            <Popup x:Name="navTip" AllowsTransparency="True" StaysOpen="True" Placement="Right"
+                   HorizontalOffset="8" Focusable="False" IsHitTestVisible="False" PopupAnimation="Fade">
+                <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line2}"
+                        BorderThickness="1" CornerRadius="9" Padding="12,10" MinWidth="186">
+                    <StackPanel x:Name="navTipBody"/>
+                </Border>
+            </Popup>
+
+            <!-- 透明度滑条：点列表里的百分比按钮时贴在它下方展开 -->
+            <Popup x:Name="opacityPop" AllowsTransparency="True" StaysOpen="False" Placement="Bottom"
+                   VerticalOffset="6" PopupAnimation="Fade">
+                <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line2}"
+                        BorderThickness="1" CornerRadius="10" Padding="13,11" Width="228">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock Text="不透明度" Foreground="{DynamicResource Sub}" FontSize="11"
+                                       VerticalAlignment="Bottom"/>
+                            <!-- 可手动输入：直接打数字，回车生效；滑条与输入框双向同步 -->
+                            <TextBox x:Name="txtPopPercent" Text="100%" HorizontalAlignment="Right"
+                                     Width="64" Padding="0,1" TextAlignment="Right"
+                                     Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
+                                     Foreground="{DynamicResource Text}" FontSize="15" FontWeight="Bold"
+                                     CaretBrush="{DynamicResource Text}"
+                                     PreviewTextInput="PopPercent_PreviewTextInput"
+                                     PreviewKeyDown="PopPercent_PreviewKeyDown"
+                                     GotKeyboardFocus="PopPercent_GotFocus"
+                                     LostKeyboardFocus="PopPercent_LostFocus"
+                                     ToolTip="可直接输入 1–100 后回车"/>
+                        </Grid>
+                        <Slider x:Name="sldOpacity" Minimum="1" Maximum="100" Value="100"
+                                Style="{StaticResource SldDark}" Margin="0,10,0,0"
+                                IsMoveToPointEnabled="True"
+                                ValueChanged="SldOpacity_ValueChanged"/>
+                        <Grid Margin="0,8,0,0">
+                            <TextBlock Text="1%" Foreground="{DynamicResource Sub}" FontSize="11"/>
+                            <TextBlock Text="100%" Foreground="{DynamicResource Sub}" FontSize="11"
+                                       HorizontalAlignment="Right"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Popup>
+        </Grid>
+    </Border>
+</Window>

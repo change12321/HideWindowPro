@@ -1,0 +1,19 @@
+# .NET and IDE output
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.pdb
+TestResults/
+
+# Release binaries and local snapshots
+*.exe
+*.zip
+publish/
+artifacts/
+settings.json
+settings.before-import.json
+hidden.json
+windowstate.json
+error.log*
