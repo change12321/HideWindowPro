@@ -57,8 +57,6 @@ public partial class MainWindow : Window
 
     // 导航悬停提示
     private System.Windows.Threading.DispatcherTimer? _navTipTimer;
-    /// <summary>被我们静音的进程 → 引用计数（同进程可能有多个窗口被隐藏，最后一个恢复时才解静音）</summary>
-    private readonly Dictionary<uint, int> _mutedCount = new();
     private bool _loading = true;
     private readonly Dictionary<int, Func<string>> _hotkeyErrors = new();
     private Button btnUndoImport = null!;
@@ -105,6 +103,7 @@ public partial class MainWindow : Window
     public MainWindow(AppSettings settings)
     {
         L.Apply(settings.Language);
+        _store.SaveFailed += () => NotifyRecoveryProblem(L.T("无法保存窗口恢复记录，请检查配置目录。"));
         InitializeComponent();
         try   // 用 exe 内嵌图标作为窗口/任务栏图标
         {
@@ -260,6 +259,7 @@ public partial class MainWindow : Window
 
     private void OnTick()
     {
+        _store.RetryPendingSave();
         bool winPageOpen = IsVisible && PanelWindows.Visibility == Visibility.Visible;
 
         // 没有隐藏项、也没开窗口调节页时，这个定时器无事可做 —— 而这恰恰是绝大部分时间。
@@ -312,9 +312,6 @@ public partial class MainWindow : Window
 
         // 恢复上次的隐藏记录（崩溃/重启后仍能找到窗口）
         int restored = _store.LoadFromDisk();
-        // 重建静音引用计数：崩溃/重启后找回来的窗口同样要能正确归还静音，不能永久卡住
-        foreach (var it in _store.Items.Where(i => i.MutedByUs))
-            _mutedCount[it.Pid] = _mutedCount.GetValueOrDefault(it.Pid) + 1;
         if (restored > 0)
         {
             RefreshHiddenView();
@@ -517,31 +514,41 @@ public partial class MainWindow : Window
 
         // 记住隐藏前的布局：屏幕真实矩形 + 最小化/最大化状态
         WindowPlacement.Capture(hwnd, item.Placement);
-        _store.Add(item);
-
         bool mute = groupId is int gi && gi < _settings.Groups.Count && _settings.Groups[gi].MuteOnHide
                     || _settings.MuteOnHide;
+        List<string>? sessionsToMute = null;
         if (mute)
         {
             item.ProcessStart = WindowIdentity.ProcessStart(pid);
-            if (_mutedCount.TryGetValue(pid, out int shares))
+            var shared = _store.Items.FirstOrDefault(other =>
+                other.Pid == pid && other.MutedByUs && other.CanReleaseMute);
+            if (shared != null)
             {
-                // 这个进程已经在我们的静音管辖内（同进程的另一个窗口），只加一份引用
-                _mutedCount[pid] = shares + 1;
                 item.MutedByUs = true;
+                item.MutedAudioSessions = shared.MutedAudioSessions;
             }
-            else if (AudioMute.GetProcessMute(pid) != true)
+            else
             {
-                // 只有"隐藏前本来没静音"才由我们静音，并记下这份责任
-                AudioMute.SetProcessMute(pid, true);
-                _mutedCount[pid] = 1;
-                item.MutedByUs = true;
+                sessionsToMute = AudioMute.CaptureUnmutedSessions(pid);
+                item.MutedByUs = sessionsToMute.Count > 0;
+                item.MutedAudioSessions = sessionsToMute;
             }
-            // 用户本来就把它静音了 → 什么都不做，恢复时也绝不去动它
-            if (item.MutedByUs) _store.Save();   // 让"静音是我们加的"随记录一起落盘
         }
 
-        Win32.ShowWindowAsync(hwnd, Win32.SW_HIDE);
+        if (!_store.TryAdd(item))
+        {
+            NotifyRecoveryProblem(L.T("无法写入恢复记录，窗口未隐藏。请检查配置目录。"));
+            return false;
+        }
+
+        if (!IsSameWindow(item) || !Win32.ShowWindowAsync(hwnd, Win32.SW_HIDE))
+        {
+            _store.Remove(item);
+            NotifyRecoveryProblem(L.T("窗口未隐藏，请重试。"));
+            return false;
+        }
+
+        if (sessionsToMute is { Count: > 0 }) AudioMute.SetSessionsMute(pid, sessionsToMute, true);
         RefreshHiddenView();
         UpdateNav();
         return true;
@@ -594,22 +601,21 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 归还这个窗口占用的"静音责任"。只有当初是我们静音的才动它；
-    /// 同一进程多个窗口时按引用计数，最后一个恢复才真正取消静音。
+    /// 同一进程还有隐藏记录负责静音时，保留对应会话的静音状态。
     /// </summary>
     private void ReleaseMute(HiddenItem item)
     {
-        if (!item.MutedByUs) return;                                  // 用户自己静音的，绝不碰
+        if (!item.MutedByUs) return;
         item.MutedByUs = false;
-        if (!_mutedCount.TryGetValue(item.Pid, out int shares)) return;
-        if (shares <= 1)
-        {
-            if (item.CanReleaseMute) AudioMute.SetProcessMute(item.Pid, false);
-            _mutedCount.Remove(item.Pid);
-        }
-        else
-        {
-            _mutedCount[item.Pid] = shares - 1;
-        }
+        if (item.CanReleaseMute && !_store.Items.Any(other =>
+            other.Pid == item.Pid && other.MutedByUs && other.CanReleaseMute))
+            AudioMute.Restore(item.Pid, item.MutedAudioSessions);
+    }
+
+    private void NotifyRecoveryProblem(string message)
+    {
+        if (IsVisible) ShowStatus(message);
+        else _tray?.ShowWarning(message);
     }
 
     private void ShowAll()
@@ -2478,9 +2484,8 @@ public partial class MainWindow : Window
 
     private void UnmuteAll()
     {
-        foreach (uint pid in _store.Items.Where(item => item.MutedByUs && item.CanReleaseMute).Select(item => item.Pid).Distinct())
-            AudioMute.SetProcessMute(pid, false);
-        _mutedCount.Clear();
+        foreach (var item in _store.Items.Where(item => item.MutedByUs && item.CanReleaseMute).DistinctBy(item => item.Pid))
+            AudioMute.Restore(item.Pid, item.MutedAudioSessions);
         if (_store.Items.Any(item => item.MutedByUs))
         {
             foreach (var item in _store.Items) item.MutedByUs = false;

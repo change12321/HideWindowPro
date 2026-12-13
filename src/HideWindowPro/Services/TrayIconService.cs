@@ -51,6 +51,11 @@ public class TrayIconService : IDisposable
         if (_icon.Text != text) _icon.Text = text;
     }
 
+    internal void ShowWarning(string message)
+    {
+        _icon.ShowBalloonTip(4000, L.T("baibaiwin"), message, System.Windows.Forms.ToolTipIcon.Warning);
+    }
+
     private string _menuSig = "";
 
     private void RebuildMenu()

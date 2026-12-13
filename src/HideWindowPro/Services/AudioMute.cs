@@ -5,85 +5,104 @@ namespace HideWindowPro.Services;
 /// <summary>按进程静音（基于 Windows Core Audio 会话）</summary>
 public static class AudioMute
 {
-    public static void SetProcessMute(uint pid, bool mute)
+    // A null list is the legacy process-wide record. New records always name
+    // the exact session instances that were unmuted before we intervened.
+    internal static void Restore(uint pid, IReadOnlyCollection<string>? sessions)
     {
-        try
-        {
-            var mgr = CreateSessionManager2();
-            if (mgr == null) return;
-            mgr.GetSessionEnumerator(out var en);
-            en.GetCount(out int count);
-            var ctx = Guid.Empty;
-            for (int i = 0; i < count; i++)
-            {
-                en.GetSession(i, out var ctl);
-                try
-                {
-                    ctl.GetProcessId(out uint spid);
-                    if (spid == pid)
-                    {
-                        var vol = (ISimpleAudioVolume)ctl;
-                        vol.SetMute(mute, ref ctx);
-                    }
-                }
-                finally { Marshal.ReleaseComObject(ctl); }
-            }
-            Marshal.ReleaseComObject(en);
-            Marshal.ReleaseComObject(mgr);
-        }
-        catch { /* 无音频会话等，忽略 */ }
+        if (sessions == null) SetProcessMute(pid, false);
+        else SetSessionsMute(pid, sessions, false);
     }
 
-    /// <summary>
-    /// 读取进程当前的静音状态，用于"恢复时还原到隐藏前"而不是一刀切取消静音。
-    /// 返回 null = 该进程此刻没有音频会话（无法判断），true = 全部会话已静音，false = 至少一个会话未静音。
-    /// </summary>
+    internal static List<string> CaptureUnmutedSessions(uint pid)
+    {
+        var sessions = new List<string>();
+        VisitSessions(pid, (control, volume) =>
+        {
+            if (volume.GetMute(out bool muted) >= 0 && !muted &&
+                control.GetAudioSessionInstanceIdentifier(out string id) >= 0 && !string.IsNullOrEmpty(id))
+                sessions.Add(id);
+        });
+        return sessions;
+    }
+
+    internal static void SetSessionsMute(uint pid, IReadOnlyCollection<string> sessions, bool mute)
+    {
+        if (sessions.Count == 0) return;
+        var ids = sessions.ToHashSet(StringComparer.Ordinal);
+        VisitSessions(pid, (control, volume) =>
+        {
+            if (control.GetAudioSessionInstanceIdentifier(out string id) >= 0 && ids.Contains(id))
+            {
+                var context = Guid.Empty;
+                volume.SetMute(mute, ref context);
+            }
+        });
+    }
+
+    public static void SetProcessMute(uint pid, bool mute)
+    {
+        VisitSessions(pid, (_, volume) =>
+        {
+            var context = Guid.Empty;
+            volume.SetMute(mute, ref context);
+        });
+    }
+
     public static bool? GetProcessMute(uint pid)
     {
+        bool? allMuted = null;
+        VisitSessions(pid, (_, volume) =>
+        {
+            if (volume.GetMute(out bool muted) >= 0) allMuted = (allMuted ?? true) && muted;
+        });
+        return allMuted;
+    }
+
+    private static void VisitSessions(uint pid, Action<IAudioSessionControl2, ISimpleAudioVolume> visit)
+    {
+        IAudioSessionManager2? manager = null;
+        IAudioSessionEnumerator? enumerator = null;
         try
         {
-            var mgr = CreateSessionManager2();
-            if (mgr == null) return null;
-            mgr.GetSessionEnumerator(out var en);
-            en.GetCount(out int count);
-            int total = 0, muted = 0;
-            for (int i = 0; i < count; i++)
+            manager = CreateSessionManager2();
+            if (manager == null || manager.GetSessionEnumerator(out enumerator) < 0 ||
+                enumerator.GetCount(out int count) < 0) return;
+
+            for (int index = 0; index < count; index++)
             {
-                en.GetSession(i, out var ctl);
+                if (enumerator.GetSession(index, out var control) < 0) continue;
                 try
                 {
-                    ctl.GetProcessId(out uint spid);
-                    if (spid != pid) continue;
-                    total++;
-                    var vol = (ISimpleAudioVolume)ctl;
-                    vol.GetMute(out bool m);
-                    if (m) muted++;
+                    if (control.GetProcessId(out uint owner) >= 0 && owner == pid)
+                        visit(control, (ISimpleAudioVolume)control);
                 }
-                finally { Marshal.ReleaseComObject(ctl); }
+                finally { Marshal.ReleaseComObject(control); }
             }
-            Marshal.ReleaseComObject(en);
-            Marshal.ReleaseComObject(mgr);
-            return total == 0 ? null : muted == total;
         }
-        catch { return null; }
+        catch (COMException) { }
+        finally
+        {
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+            if (manager != null) Marshal.ReleaseComObject(manager);
+        }
     }
 
     private static IAudioSessionManager2? CreateSessionManager2()
     {
         IMMDeviceEnumerator? enumerator = null;
+        IMMDevice? device = null;
         try
         {
             enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-            enumerator.GetDefaultAudioEndpoint(0 /*eRender*/, 1 /*eMultimedia*/, out var dev);
+            if (enumerator.GetDefaultAudioEndpoint(0 /*eRender*/, 1 /*eMultimedia*/, out device) < 0) return null;
             var guid = typeof(IAudioSessionManager2).GUID;
-            dev.Activate(ref guid, 0x17 /*CLSCTX_ALL*/, IntPtr.Zero, out var obj);
-            Marshal.ReleaseComObject(dev);
+            if (device.Activate(ref guid, 0x17 /*CLSCTX_ALL*/, IntPtr.Zero, out var obj) < 0) return null;
             return (IAudioSessionManager2)obj;
         }
         catch { return null; }
         finally
         {
-            // 设备枚举器每次都用完即弃，不释放会随每次隐藏/恢复累积 COM 引用
+            if (device != null) Marshal.ReleaseComObject(device);
             if (enumerator != null)
             {
                 try { Marshal.ReleaseComObject(enumerator); } catch { }
@@ -98,7 +117,7 @@ public static class AudioMute
     private interface IMMDeviceEnumerator
     {
         int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
-        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
         int GetDevice(string id, out IMMDevice device);
         int RegisterEndpointNotificationCallback(IntPtr cb);
         int UnregisterEndpointNotificationCallback(IntPtr cb);
@@ -107,7 +126,7 @@ public static class AudioMute
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
-        int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
         int OpenPropertyStore(int access, out IntPtr store);
         int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
         int GetState(out int state);
@@ -120,7 +139,7 @@ public static class AudioMute
         int GetAudioSessionControl(IntPtr guid, int flags, out IntPtr ctl);
         int GetSimpleAudioVolume(IntPtr guid, int flags, out IntPtr vol);
         // IAudioSessionManager2
-        int GetSessionEnumerator(out IAudioSessionEnumerator en);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator en);
         int RegisterSessionNotification(IntPtr cb);
         int UnregisterSessionNotification(IntPtr cb);
         int RegisterDuckNotification(IntPtr unused1, IntPtr unused2);
@@ -130,8 +149,8 @@ public static class AudioMute
     [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionEnumerator
     {
-        int GetCount(out int count);
-        int GetSession(int index, out IAudioSessionControl2 ctl);
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int GetSession(int index, out IAudioSessionControl2 ctl);
     }
 
     // 注意：这里用的是 IAudioSessionControl2 的 IID 和方法表（GetProcessId 等属于 Control2，
@@ -151,8 +170,8 @@ public static class AudioMute
         int RegisterAudioSessionNotification(IntPtr cb);
         int UnregisterAudioSessionNotification(IntPtr cb);
         int GetAudioSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
-        int GetAudioSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
-        int GetProcessId(out uint pid);
+        [PreserveSig] int GetAudioSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetProcessId(out uint pid);
         int IsSystemSoundsSession();
         int SetDuckingPriority(bool optOut);
     }
@@ -162,7 +181,7 @@ public static class AudioMute
     {
         int SetMasterVolume(float level, ref Guid ctx);
         int GetMasterVolume(out float level);
-        int SetMute(bool mute, ref Guid ctx);
-        int GetMute(out bool mute);
+        [PreserveSig] int SetMute(bool mute, ref Guid ctx);
+        [PreserveSig] int GetMute(out bool mute);
     }
 }

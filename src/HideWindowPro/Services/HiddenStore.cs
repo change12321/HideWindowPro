@@ -23,6 +23,7 @@ public class HiddenItem
     /// <summary>这个窗口的静音是"我们加的"（隐藏前它本来是未静音状态），恢复时才该由我们解开。
     /// 用户本来就静音的程序必须保持静音，不能被我们强行放出声音。</summary>
     public bool MutedByUs { get; set; }
+    public List<string>? MutedAudioSessions { get; set; }
 
     /// <summary>隐藏前抓的窗口缩略图（不持久化）</summary>
     [JsonIgnore] public ImageSource? Thumb { get; set; }
@@ -57,6 +58,7 @@ public class HiddenRecord
     public int Rb { get; set; }
     public DateTime HiddenAt { get; set; }
     public bool MutedByUs { get; set; }
+    public List<string>? MutedAudioSessions { get; set; }
 }
 
 public class HiddenStore
@@ -67,6 +69,9 @@ public class HiddenStore
     /// 之前每个窗口单独 Save，恢复 8 个窗口就是 8 次完整 JSON 序列化 + 8 次写盘。</summary>
     private int _batchDepth;
     private bool _dirty;
+    private bool _saveFailureReported;
+
+    internal event Action? SaveFailed;
 
     public static string FilePath => Path.Combine(AppSettings.Dir, "hidden.json");
 
@@ -78,18 +83,25 @@ public class HiddenStore
         if (_batchDepth == 0 && _dirty) SaveNow();
     }
 
-    public HiddenItem Add(HiddenItem item)
+    // Write the new record even inside a group batch, before changing the real window.
+    internal bool TryAdd(HiddenItem item)
     {
         item.WindowMarker = WindowIdentity.Mark(item.Handle);
-        var dup = Items.FirstOrDefault(i => i.Handle == item.Handle);
-        if (dup != null) Items.Remove(dup);
+        var previous = Items.FirstOrDefault(i => i.Handle == item.Handle);
+        int previousIndex = previous == null ? -1 : Items.IndexOf(previous);
+        if (previous != null) Items.RemoveAt(previousIndex);
         Items.Insert(0, item);
-        Save();
-        return item;
+        if (SaveNow(notifyOnFailure: false)) return true;
+
+        Items.RemoveAt(0);
+        if (previous != null) Items.Insert(previousIndex, previous);
+        return false;
     }
 
-    public HiddenItem Add(IntPtr hwnd, string title, uint pid, string proc, int? groupId = null) =>
-        Add(new HiddenItem { Handle = hwnd, Pid = pid, Title = title, Process = proc, GroupId = groupId });
+    internal void RetryPendingSave()
+    {
+        if (_dirty && _batchDepth == 0) SaveNow();
+    }
 
     public HiddenItem? Last(Action<HiddenItem>? onRemoved = null)
     {
@@ -125,9 +137,8 @@ public class HiddenStore
 
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
-    private void SaveNow()
+    private bool SaveNow(bool notifyOnFailure = true)
     {
-        _dirty = false;
         try
         {
             Directory.CreateDirectory(AppSettings.Dir);
@@ -147,13 +158,25 @@ public class HiddenStore
                 Rl = i.Placement.Rl, Rt = i.Placement.Rt, Rr = i.Placement.Rr, Rb = i.Placement.Rb,
                 HiddenAt = i.HiddenAt,
                 MutedByUs = i.MutedByUs,
+                MutedAudioSessions = i.MutedAudioSessions,
             }).ToList();
             // 原子写：隐藏记录是"窗口能不能找回来"的唯一依据，写坏一份就等于丢窗口
             var tmp = FilePath + ".tmp";
             System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(recs, JsonOpts));
             System.IO.File.Move(tmp, FilePath, overwrite: true);
+            _dirty = false;
+            _saveFailureReported = false;
+            return true;
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (notifyOnFailure && !_saveFailureReported)
+            {
+                _saveFailureReported = true;
+                SaveFailed?.Invoke();
+            }
+            return false;
+        }
     }
 
     /// <summary>启动时恢复上次的隐藏记录：仅保留仍然存在、仍然隐藏、且进程匹配的窗口</summary>
@@ -166,7 +189,7 @@ public class HiddenStore
             var recs = JsonSerializer.Deserialize<List<HiddenRecord>>(System.IO.File.ReadAllText(FilePath));
             if (recs == null) return 0;
             var list = new List<HiddenItem>();
-            var releaseMute = new HashSet<uint>();
+            var releaseMute = new List<HiddenRecord>();
             foreach (var r in recs)
             {
                 var h = new IntPtr(r.Handle);
@@ -178,7 +201,7 @@ public class HiddenStore
                     // 若当初是我们静音的，兜底解一次，避免上次崩溃后用户的应用永久静音。
                     if (r.MutedByUs && (alive || (r.ProcessStart != 0 &&
                         WindowIdentity.ProcessStart(r.Pid) == r.ProcessStart)))
-                        releaseMute.Add(r.Pid);
+                        releaseMute.Add(r);
                     continue;
                 }
                 list.Add(new HiddenItem
@@ -192,12 +215,13 @@ public class HiddenStore
                         HasRect = r.HasRect,
                         Rl = r.Rl, Rt = r.Rt, Rr = r.Rr, Rb = r.Rb,
                     },
-                    HiddenAt = r.HiddenAt, MutedByUs = r.MutedByUs,
+                    HiddenAt = r.HiddenAt, MutedByUs = r.MutedByUs, MutedAudioSessions = r.MutedAudioSessions,
                 });
             }
             // 同进程仍有隐藏窗口负责静音时，丢弃的记录不能提前解除静音。
-            releaseMute.ExceptWith(list.Where(item => item.MutedByUs).Select(item => item.Pid));
-            foreach (uint pid in releaseMute) AudioMute.SetProcessMute(pid, false);
+            var stillMuted = list.Where(item => item.MutedByUs).Select(item => item.Pid).ToHashSet();
+            foreach (var record in releaseMute.DistinctBy(record => record.Pid))
+                if (!stillMuted.Contains(record.Pid)) AudioMute.Restore(record.Pid, record.MutedAudioSessions);
 
             // 按隐藏时间倒序，最近隐藏的在最前
             foreach (var it in list.OrderBy(i => i.HiddenAt))
