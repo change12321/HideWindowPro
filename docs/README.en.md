@@ -1,8 +1,8 @@
-# HideWindowPro
+# baibaiwin
 
 [简体中文](../README.md) · English · [Русский](README.ru.md)
 
-Hide, restore, pin and adjust the opacity of Windows application windows. HideWindowPro was developed with AI assistance. Its window-hiding interactions draw on Bantam Bit Software's Hide Window Plus.
+Hide, restore, pin and adjust the opacity of Windows application windows. baibaiwin was developed with AI assistance. Its window-hiding interactions draw on Bantam Bit Software's Hide Window Plus.
 
 [Download the Windows x64 EXE](https://github.com/change12321/HideWindowPro/releases/latest)
 

@@ -7,13 +7,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>隐窗助手</AssemblyName>
+    <AssemblyName>baibaiwin</AssemblyName>
     <RootNamespace>HideWindowPro</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.3.6</Version>
-    <Product>隐窗助手</Product>
-    <AssemblyTitle>隐窗助手</AssemblyTitle>
-    <FileDescription>隐窗助手</FileDescription>
+    <Version>1.3.7</Version>
+    <Product>baibaiwin</Product>
+    <AssemblyTitle>baibaiwin</AssemblyTitle>
+    <FileDescription>baibaiwin</FileDescription>
     <LangVersion>12</LangVersion>
   </PropertyGroup>
 

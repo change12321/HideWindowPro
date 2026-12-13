@@ -22,7 +22,7 @@ public class TrayIconService : IDisposable
         _icon = new System.Windows.Forms.NotifyIcon
         {
             Icon = CreateIcon(),
-            Text = L.T("隐窗助手"),
+            Text = L.T("baibaiwin"),
             Visible = true
         };
         RebuildMenu();
@@ -47,7 +47,7 @@ public class TrayIconService : IDisposable
             RebuildMenu();
         }
 
-        var text = hiddenCount > 0 ? L.F($"隐窗助手 - 已隐藏 {hiddenCount} 个窗口") : L.T("隐窗助手");
+        var text = hiddenCount > 0 ? L.F($"baibaiwin - 已隐藏 {hiddenCount} 个窗口") : L.T("baibaiwin");
         if (_icon.Text != text) _icon.Text = text;
     }
 

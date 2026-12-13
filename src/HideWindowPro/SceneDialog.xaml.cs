@@ -32,12 +32,12 @@ public partial class SceneDialog : Window
     {
         if (string.IsNullOrWhiteSpace(SceneName))
         {
-            MessageBox.Show(L.T("请填写场景名称。"), L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("请填写场景名称。"), L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (SelectedGroups.Count == 0)
         {
-            MessageBox.Show(L.T("请至少勾选一个分组。"), L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("请至少勾选一个分组。"), L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         DialogResult = true;

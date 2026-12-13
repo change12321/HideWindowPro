@@ -1577,7 +1577,7 @@ public partial class MainWindow : Window
     {
         if (_settings.Groups.Count == 0)
         {
-            MessageBox.Show(L.T("请先创建至少一个分组，再新建场景。"), L.T("隐窗助手"),
+            MessageBox.Show(L.T("请先创建至少一个分组，再新建场景。"), L.T("baibaiwin"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1793,7 +1793,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
             MessageBox.Show(L.F($"找不到 {vm.Name} 的可执行文件路径。\n请在「添加程序」里重新选择该程序，以记录路径。"),
-                L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Information);
+                L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
@@ -1803,7 +1803,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(L.T("启动失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("启动失败：") + ex.Message, L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1818,8 +1818,8 @@ public partial class MainWindow : Window
     {
         var dlg = new SaveFileDialog
         {
-            Title = L.T("导出隐窗助手配置"),
-            FileName = L.T("隐窗助手配置.json"),
+            Title = L.T("导出baibaiwin配置"),
+            FileName = L.T("baibaiwin-settings.json"),
             Filter = L.T("配置文件 (*.json)|*.json"),
         };
         if (dlg.ShowDialog() != true) return;
@@ -1830,7 +1830,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(L.T("导出失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("导出失败：") + ex.Message, L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1838,7 +1838,7 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = L.T("导入隐窗助手配置"),
+            Title = L.T("导入baibaiwin配置"),
             Filter = L.T("配置文件 (*.json)|*.json"),
         };
         if (dlg.ShowDialog() != true) return;
@@ -1850,7 +1850,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(L.T("配置文件读取失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(L.T("配置文件读取失败：") + ex.Message, L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1869,7 +1869,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, L.T("配置保存失败：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("配置保存失败：") + ex.Message, L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1893,7 +1893,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, L.T("撤销未完成：") + ex.Message, L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("撤销未完成：") + ex.Message, L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

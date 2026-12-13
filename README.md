@@ -1,15 +1,15 @@
 <div align="center">
-  <h1>隐窗助手 · HideWindowPro</h1>
+  <h1>baibaiwin</h1>
   <p>用热键隐藏和找回窗口，并在一个面板里管理置顶、透明度和多屏位置。</p>
   <p>简体中文 · <a href="docs/README.en.md">English</a> · <a href="docs/README.ru.md">Русский</a></p>
   <p><a href="https://github.com/change12321/HideWindowPro/releases/latest">下载 Windows x64 版</a> · <a href="docs/使用说明.md">使用说明</a> · <a href="CHANGELOG.md">版本记录</a></p>
 </div>
 
-![隐窗助手的隐藏列表界面](docs/images/hidewindowpro.png)
+![baibaiwin的隐藏列表界面](docs/images/hidewindowpro.png)
 
 ## 项目来源
 
-隐窗助手参考了 Bantam Bit Software 的 **Hide Window Plus**，沿用了右键关闭按钮隐藏窗口、快捷键和分组隐藏等交互思路，并在此基础上加入置顶描边、透明度调节和窗口恢复。此仓库提供的是隐窗助手的 C#／WPF 实现。
+baibaiwin参考了 Bantam Bit Software 的 **Hide Window Plus**，沿用了右键关闭按钮隐藏窗口、快捷键和分组隐藏等交互思路，并在此基础上加入置顶描边、透明度调节和窗口恢复。此仓库提供的是baibaiwin的 C#／WPF 实现。
 
 项目使用 AI 编写与迭代，并在 Windows 上进行了构建和实际运行验证。
 
@@ -17,9 +17,9 @@
 
 ## 下载与运行
 
-从 [Releases](https://github.com/change12321/HideWindowPro/releases/latest) 下载 `HideWindowPro-v1.3.6-win-x64.exe`，双击即可运行。发布包为 Windows x64 自包含版本，已在 Windows 11 x64 实测，无需单独安装 .NET 运行时。EXE 目前没有数字签名，随包 .NET 组件的许可和声明见 [第三方组件说明](docs/third-party/dotnet)。
+从 [Releases](https://github.com/change12321/HideWindowPro/releases/latest) 下载 `baibaiwin-v1.3.7-win-x64.exe`，双击即可运行。发布包为 Windows x64 自包含版本，已在 Windows 11 x64 实测，无需单独安装 .NET 运行时。EXE 目前没有数字签名，随包 .NET 组件的许可和声明见 [第三方组件说明](docs/third-party/dotnet)。
 
-第一次使用可以右键点击目标窗口标题栏的关闭按钮，再从隐窗助手的「隐藏列表」恢复它。全局热键默认留空，按需要在「设置」中绑定。新建分组仍会尝试分配 `Alt+1`、`Alt+2` 等热键。
+第一次使用可以右键点击目标窗口标题栏的关闭按钮，再从baibaiwin的「隐藏列表」恢复它。全局热键默认留空，按需要在「设置」中绑定。新建分组仍会尝试分配 `Alt+1`、`Alt+2` 等热键。
 
 ## 切换语言
 
@@ -51,6 +51,6 @@ dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-成品在 `src/HideWindowPro/bin/Release/net8.0-windows/win-x64/publish/隐窗助手.exe`。自包含发布可能需要还原微软运行时包，离线发布前应先缓存所需包。项目当前以 .NET 8 为目标，微软已于 2026 年 11 月 10 日结束对该版本的支持。[.NET 8 发布说明](https://github.com/dotnet/core/tree/main/release-notes/8.0)
+成品在 `src/HideWindowPro/bin/Release/net8.0-windows/win-x64/publish/baibaiwin.exe`。自包含发布可能需要还原微软运行时包，离线发布前应先缓存所需包。项目当前以 .NET 8 为目标，微软已于 2026 年 11 月 10 日结束对该版本的支持。[.NET 8 发布说明](https://github.com/dotnet/core/tree/main/release-notes/8.0)
 
 遇到问题可提交 [Issue](https://github.com/change12321/HideWindowPro/issues)。请附上 Windows 版本、复现步骤和对应热键，分享日志前请检查是否包含私人窗口标题或路径。

@@ -315,7 +315,7 @@ public static class Win32
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
             or "MsgrIMEWindowClass" or "SysShadow" or "ForegroundStaging") return true;
         if (cls.Contains("HandlesWindow") || cls.Contains("HwndWrapper[HideWindowPro")
-            || cls.Contains("HwndWrapper[隐窗助手")) return true;
+            || cls.Contains("HwndWrapper[隐窗助手") || cls.Contains("HwndWrapper[baibaiwin")) return true;
 
         try
         {

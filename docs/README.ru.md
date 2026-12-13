@@ -1,8 +1,8 @@
-# HideWindowPro
+# baibaiwin
 
 [简体中文](../README.md) · [English](README.en.md) · Русский
 
-Приложение для скрытия и восстановления окон, закрепления поверх остальных и настройки прозрачности в Windows. HideWindowPro разработан с помощью ИИ. Способы скрытия окон вдохновлены Hide Window Plus от Bantam Bit Software.
+Приложение для скрытия и восстановления окон, закрепления поверх остальных и настройки прозрачности в Windows. baibaiwin разработан с помощью ИИ. Способы скрытия окон вдохновлены Hide Window Plus от Bantam Bit Software.
 
 [Скачать EXE для Windows x64](https://github.com/change12321/HideWindowPro/releases/latest)
 

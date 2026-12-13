@@ -12,7 +12,8 @@ public static class ThemeService
         try
         {
             var file = string.Equals(name, "Light", StringComparison.OrdinalIgnoreCase) ? "Light" : "Dark";
-            var dict = new ResourceDictionary { Source = new Uri($"Themes/{file}.xaml", UriKind.Relative) };
+            var assemblyName = typeof(ThemeService).Assembly.GetName().Name;
+            var dict = new ResourceDictionary { Source = new Uri($"/{assemblyName};component/Themes/{file}.xaml", UriKind.Relative) };
             var md = Application.Current.Resources.MergedDictionaries;
             if (md.Count > 0) md[0] = dict;
             else md.Add(dict);

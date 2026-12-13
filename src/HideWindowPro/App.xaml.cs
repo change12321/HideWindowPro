@@ -39,7 +39,7 @@ public partial class App : System.Windows.Application
         {
             Log(args.Exception);
             MessageBox.Show(L.F($"出错了，但程序不会退出。\n\n{args.Exception.Message}\n\n详情已记录到日志文件。"),
-                L.T("隐窗助手"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                L.T("baibaiwin"), MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
