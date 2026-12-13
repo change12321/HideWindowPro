@@ -20,6 +20,7 @@ public class WindowStateStore
     {
         public long Hwnd { get; set; }
         public uint Pid { get; set; }
+        public int WindowMarker { get; set; }
         /// <summary>我们动手之前的 GWL_EXSTYLE，保留以兼容旧账本</summary>
         public int OldExStyle { get; set; }
         /// <summary>
@@ -97,7 +98,7 @@ public class WindowStateStore
     {
         long handle = h.ToInt64();
         _recs.RemoveAll(record => record.Hwnd == handle);
-        var r = new Rec { Hwnd = handle, Pid = pid };
+        var r = new Rec { Hwnd = handle, Pid = pid, WindowMarker = WindowIdentity.Mark(h) };
         _recs.Add(r);
         return r;
     }
@@ -152,7 +153,7 @@ public class WindowStateStore
     public static bool IsCurrentWindow(Rec record)
     {
         var h = new IntPtr(record.Hwnd);
-        return Win32.IsWindow(h) && Win32.GetRealPid(h) == record.Pid;
+        return WindowIdentity.Matches(h, record.Pid, record.WindowMarker);
     }
 
     public void Prune()

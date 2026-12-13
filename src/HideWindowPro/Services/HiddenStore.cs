@@ -10,6 +10,8 @@ public class HiddenItem
 {
     public IntPtr Handle { get; set; }
     public uint Pid { get; set; }
+    public int WindowMarker { get; set; }
+    public long ProcessStart { get; set; }
     public string Title { get; set; } = "";
     public string Process { get; set; } = "";
     public int? GroupId { get; set; }
@@ -26,6 +28,8 @@ public class HiddenItem
     [JsonIgnore] public ImageSource? Thumb { get; set; }
 
     [JsonIgnore] public bool HasThumb => Thumb != null;
+    internal bool IsCurrentWindow => WindowIdentity.Matches(Handle, Pid, WindowMarker);
+    internal bool CanReleaseMute => ProcessStart == 0 ? IsCurrentWindow : WindowIdentity.ProcessStart(Pid) == ProcessStart;
     public string Initial => string.IsNullOrEmpty(Process) ? "?" : Process[..1].ToUpperInvariant();
 }
 
@@ -34,6 +38,8 @@ public class HiddenRecord
 {
     public long Handle { get; set; }
     public uint Pid { get; set; }
+    public int WindowMarker { get; set; }
+    public long ProcessStart { get; set; }
     public string Title { get; set; } = "";
     public string Process { get; set; } = "";
     public int? GroupId { get; set; }
@@ -74,6 +80,7 @@ public class HiddenStore
 
     public HiddenItem Add(HiddenItem item)
     {
+        item.WindowMarker = WindowIdentity.Mark(item.Handle);
         var dup = Items.FirstOrDefault(i => i.Handle == item.Handle);
         if (dup != null) Items.Remove(dup);
         Items.Insert(0, item);
@@ -81,19 +88,12 @@ public class HiddenStore
         return item;
     }
 
-    public HiddenItem Add(IntPtr hwnd, string title, uint pid, string proc, int? groupId = null)
-    {
-        var dup = Items.FirstOrDefault(i => i.Handle == hwnd);
-        if (dup != null) Items.Remove(dup);
-        var item = new HiddenItem { Handle = hwnd, Pid = pid, Title = title, Process = proc, GroupId = groupId };
-        Items.Insert(0, item);
-        Save();
-        return item;
-    }
+    public HiddenItem Add(IntPtr hwnd, string title, uint pid, string proc, int? groupId = null) =>
+        Add(new HiddenItem { Handle = hwnd, Pid = pid, Title = title, Process = proc, GroupId = groupId });
 
-    public HiddenItem? Last()
+    public HiddenItem? Last(Action<HiddenItem>? onRemoved = null)
     {
-        Cleanup();
+        Cleanup(onRemoved);
         return Items.Count > 0 ? Items[0] : null;
     }
 
@@ -103,11 +103,12 @@ public class HiddenStore
         Save();
     }
 
-    public void Cleanup()
+    public void Cleanup(Action<HiddenItem>? onRemoved = null)
     {
         bool changed = false;
-        foreach (var dead in Items.Where(i => !Win32.IsWindow(i.Handle) || Win32.GetRealPid(i.Handle) != i.Pid).ToList())
+        foreach (var dead in Items.Where(i => !i.IsCurrentWindow).ToList())
         {
+            onRemoved?.Invoke(dead);
             Items.Remove(dead);
             changed = true;
         }
@@ -134,6 +135,8 @@ public class HiddenStore
             {
                 Handle = i.Handle.ToInt64(),
                 Pid = i.Pid,
+                WindowMarker = i.WindowMarker,
+                ProcessStart = i.ProcessStart,
                 Title = i.Title,
                 Process = i.Process,
                 GroupId = i.GroupId,
@@ -163,21 +166,25 @@ public class HiddenStore
             var recs = JsonSerializer.Deserialize<List<HiddenRecord>>(System.IO.File.ReadAllText(FilePath));
             if (recs == null) return 0;
             var list = new List<HiddenItem>();
+            var releaseMute = new HashSet<uint>();
             foreach (var r in recs)
             {
                 var h = new IntPtr(r.Handle);
                 // 窗口还在、且句柄没有被复用给别的进程，才算这条记录仍然有效
-                bool alive = Win32.IsWindow(h) && Win32.GetRealPid(h) == r.Pid;
+                bool alive = WindowIdentity.Matches(h, r.Pid, r.WindowMarker);
                 if (!alive || Win32.IsWindowVisible(h))
                 {
                     // 记录已失效（窗口没了 / 句柄被复用 / 用户已自行恢复可见）：
                     // 若当初是我们静音的，兜底解一次，避免上次崩溃后用户的应用永久静音。
-                    if (alive && r.MutedByUs) AudioMute.SetProcessMute(r.Pid, false);
+                    if (r.MutedByUs && (alive || (r.ProcessStart != 0 &&
+                        WindowIdentity.ProcessStart(r.Pid) == r.ProcessStart)))
+                        releaseMute.Add(r.Pid);
                     continue;
                 }
                 list.Add(new HiddenItem
                 {
                     Handle = h, Pid = r.Pid, Title = r.Title, Process = r.Process, GroupId = r.GroupId,
+                    WindowMarker = r.WindowMarker, ProcessStart = r.ProcessStart,
                     Placement = new PlacementRec
                     {
                         HasPlacement = r.HasPlacement,
@@ -188,6 +195,10 @@ public class HiddenStore
                     HiddenAt = r.HiddenAt, MutedByUs = r.MutedByUs,
                 });
             }
+            // 同进程仍有隐藏窗口负责静音时，丢弃的记录不能提前解除静音。
+            releaseMute.ExceptWith(list.Where(item => item.MutedByUs).Select(item => item.Pid));
+            foreach (uint pid in releaseMute) AudioMute.SetProcessMute(pid, false);
+
             // 按隐藏时间倒序，最近隐藏的在最前
             foreach (var it in list.OrderBy(i => i.HiddenAt))
                 Items.Insert(0, it);

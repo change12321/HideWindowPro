@@ -268,7 +268,7 @@ public partial class MainWindow : Window
 
         if (_store.Items.Count > 0)
         {
-            _store.Cleanup();
+            _store.Cleanup(ReleaseMute);
             foreach (var item in _store.Items.Where(item => item.RestoreRequested && Win32.IsWindowVisible(item.Handle)).ToList())
                 if (IsSameWindow(item)) CompleteRestore(item);
             if (_store.Items.Count > 0)
@@ -284,7 +284,7 @@ public partial class MainWindow : Window
                 {
                     if (!it.RestoreRequested && it.GroupId is int gi && gi < _settings.Groups.Count
                         && _settings.Groups[gi].PreventShow
-                        && Win32.IsWindow(it.Handle) && Win32.IsWindowVisible(it.Handle))
+                        && IsSameWindow(it) && Win32.IsWindowVisible(it.Handle))
                         Win32.ShowWindowAsync(it.Handle, Win32.SW_HIDE);
                 }
             }
@@ -523,6 +523,7 @@ public partial class MainWindow : Window
                     || _settings.MuteOnHide;
         if (mute)
         {
+            item.ProcessStart = WindowIdentity.ProcessStart(pid);
             if (_mutedCount.TryGetValue(pid, out int shares))
             {
                 // 这个进程已经在我们的静音管辖内（同进程的另一个窗口），只加一份引用
@@ -548,7 +549,7 @@ public partial class MainWindow : Window
 
     private void ShowLast()
     {
-        var item = _store.Last();
+        var item = _store.Last(ReleaseMute);
         if (item != null) ShowItem(item);
     }
 
@@ -556,6 +557,7 @@ public partial class MainWindow : Window
     {
         if (!IsSameWindow(item))
         {
+            ReleaseMute(item);
             _store.Remove(item);
             RefreshHiddenView();
             UpdateNav();
@@ -601,7 +603,7 @@ public partial class MainWindow : Window
         if (!_mutedCount.TryGetValue(item.Pid, out int shares)) return;
         if (shares <= 1)
         {
-            AudioMute.SetProcessMute(item.Pid, false);
+            if (item.CanReleaseMute) AudioMute.SetProcessMute(item.Pid, false);
             _mutedCount.Remove(item.Pid);
         }
         else
@@ -612,7 +614,7 @@ public partial class MainWindow : Window
 
     private void ShowAll()
     {
-        _store.Cleanup();
+        _store.Cleanup(ReleaseMute);
         int total = _store.Items.Count;
         int restored = 0;
         _store.BeginBatch();
@@ -1499,7 +1501,7 @@ public partial class MainWindow : Window
     private void ToggleGroup(int idx)
     {
         if (idx < 0 || idx >= _settings.Groups.Count) return;
-        var hiddenItems = _store.Items.Where(i => i.GroupId == idx && Win32.IsWindow(i.Handle)).ToList();
+        var hiddenItems = _store.Items.Where(i => i.GroupId == idx && IsSameWindow(i)).ToList();
         _store.BeginBatch();
         try
         {
@@ -1558,7 +1560,7 @@ public partial class MainWindow : Window
         if (groups.Count == 0) return;
 
         var hidden = _store.Items
-            .Where(i => i.GroupId is int g && groups.Contains(g) && Win32.IsWindow(i.Handle)).ToList();
+            .Where(i => i.GroupId is int g && groups.Contains(g) && IsSameWindow(i)).ToList();
         _store.BeginBatch();
         try
         {
@@ -1963,7 +1965,7 @@ public partial class MainWindow : Window
     }
 
     private static bool IsSameWindow(HiddenItem item) =>
-        Win32.IsWindow(item.Handle) && Win32.GetRealPid(item.Handle) == item.Pid;
+        item.IsCurrentWindow;
 
     private void BtnCloseOne_Click(object sender, RoutedEventArgs e)
     {
@@ -2476,10 +2478,14 @@ public partial class MainWindow : Window
 
     private void UnmuteAll()
     {
-        foreach (var pid in _mutedCount.Keys.ToList())
+        foreach (uint pid in _store.Items.Where(item => item.MutedByUs && item.CanReleaseMute).Select(item => item.Pid).Distinct())
             AudioMute.SetProcessMute(pid, false);
         _mutedCount.Clear();
-        foreach (var it in _store.Items) it.MutedByUs = false;
+        if (_store.Items.Any(item => item.MutedByUs))
+        {
+            foreach (var item in _store.Items) item.MutedByUs = false;
+            _store.Save();
+        }
     }
 
     /// <summary>
