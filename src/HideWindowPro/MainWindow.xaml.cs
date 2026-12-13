@@ -1024,7 +1024,7 @@ public partial class MainWindow : Window
                 FileName = exe,
                 UseShellExecute = true,
                 Verb = "runas",          // 触发 UAC
-                WorkingDirectory = AppContext.BaseDirectory,
+                WorkingDirectory = Path.GetDirectoryName(exe),
             });
         }
         catch (System.ComponentModel.Win32Exception)

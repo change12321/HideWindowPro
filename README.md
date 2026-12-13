@@ -43,14 +43,14 @@ baibaiwin参考了 Bantam Bit Software 的 **Hide Window Plus**，沿用了右�
 
 ## 从源码构建
 
-需要 Windows x64 和 .NET 8 SDK，或支持 .NET 8 的 Visual Studio 2022。
+需要 Windows x64 和 .NET 11 SDK。
 
 ```powershell
 cd src/HideWindowPro
 dotnet build -c Release
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=11.0.1
 ```
 
-成品在 `src/HideWindowPro/bin/Release/net8.0-windows/win-x64/publish/baibaiwin.exe`。自包含发布可能需要还原微软运行时包，离线发布前应先缓存所需包。项目当前以 .NET 8 为目标，微软已于 2026 年 11 月 10 日结束对该版本的支持。[.NET 8 发布说明](https://github.com/dotnet/core/tree/main/release-notes/8.0)
+成品在 `src/HideWindowPro/bin/Release/net11.0-windows/win-x64/publish/baibaiwin.exe`。自包含发布可能需要还原微软运行时包，离线发布前应先缓存所需包。本地试用版使用 .NET 11。首次启动会解压 WPF 运行时到临时目录。公开下载页提供各版本的运行时信息。
 
 遇到问题可提交 [Issue](https://github.com/change12321/HideWindowPro/issues)。请附上 Windows 版本、复现步骤和对应热键，分享日志前请检查是否包含私人窗口标题或路径。
