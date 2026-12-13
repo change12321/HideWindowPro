@@ -196,14 +196,16 @@
         </DataTemplate>
 
         <DataTemplate x:Key="PanelSettingsTemplate">
-            <ScrollViewer
-                              VerticalScrollBarVisibility="Auto">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SettingsScrollBar}"/>
+                </ScrollViewer.Resources>
                     <StackPanel Margin="4,0,0,0">
                         <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="20,12" Margin="0,0,0,12">
                             <DockPanel LastChildFill="False">
                                 <TextBlock Text="{DynamicResource UiInterfaceLanguage}" Foreground="{DynamicResource Text}"
                                            FontSize="13" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                <ComboBox x:Name="cmbLanguage" AutomationProperties.Name="{DynamicResource UiInterfaceLanguage}"
+                                <ComboBox x:Name="cmbLanguage" Style="{StaticResource LanguageComboBox}" AutomationProperties.Name="{DynamicResource UiInterfaceLanguage}"
                                           Width="155" SelectedValuePath="Tag" SelectionChanged="Language_SelectionChanged">
                                     <ComboBoxItem Tag="zh-CN" Content="简体中文"/>
                                     <ComboBoxItem Tag="en-US" Content="English"/>
@@ -471,9 +473,9 @@
 
                 <!-- 左侧导航 -->
                 <StackPanel Grid.Column="0" Margin="0,6,16,0">
-                    <Border x:Name="NavMain" CornerRadius="8" Background="{DynamicResource Card}"
-                            Padding="14,10" Margin="0,0,0,6" Cursor="Hand" Tag="nav:main"
-                            MouseLeftButtonDown="NavMain_Click"
+                    <Button x:Name="NavMain" AutomationProperties.Name="{DynamicResource UiHiddenWindows}" Style="{StaticResource NavButton}" Background="{DynamicResource Card}"
+                            Margin="0,0,0,6" Tag="nav:main"
+                            Click="NavMain_Click"
                             MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
                         <DockPanel LastChildFill="True">
                             <Border DockPanel.Dock="Right" Background="{DynamicResource Accent}" CornerRadius="9"
@@ -484,22 +486,22 @@
                             <TextBlock Text="{DynamicResource UiHiddenWindows}" Foreground="{DynamicResource Text}"
                                        FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
-                    </Border>
-                    <Border x:Name="NavGroups" CornerRadius="8" Background="Transparent"
-                            Padding="14,10" Cursor="Hand" MouseLeftButtonDown="NavGroups_Click" Margin="0,6,0,0"
+                    </Button>
+                    <Button x:Name="NavGroups" AutomationProperties.Name="{DynamicResource UiGroups}" Style="{StaticResource NavButton}" Background="Transparent"
+                            Click="NavGroups_Click" Margin="0,6,0,0"
                             Tag="nav:groups" MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
                         <TextBlock x:Name="txtNavGroups" Text="{DynamicResource UiGroups}" Foreground="{DynamicResource Sub}" FontSize="13" TextWrapping="Wrap"/>
-                    </Border>
-                    <Border x:Name="NavWindows" CornerRadius="8" Background="Transparent"
-                            Padding="14,10" Cursor="Hand" MouseLeftButtonDown="NavWindows_Click" Margin="0,6,0,0"
+                    </Button>
+                    <Button x:Name="NavWindows" AutomationProperties.Name="{DynamicResource UiWindowControls}" Style="{StaticResource NavButton}" Background="Transparent"
+                            Click="NavWindows_Click" Margin="0,6,0,0"
                             Tag="nav:windows" MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
                         <TextBlock x:Name="txtNavWindows" Text="{DynamicResource UiWindowControls}" Foreground="{DynamicResource Sub}" FontSize="13" TextWrapping="Wrap"/>
-                    </Border>
-                    <Border x:Name="NavSettings" CornerRadius="8" Background="Transparent"
-                            Padding="14,10" Cursor="Hand" MouseLeftButtonDown="NavSettings_Click" Margin="0,6,0,0"
+                    </Button>
+                    <Button x:Name="NavSettings" AutomationProperties.Name="{DynamicResource UiSettings}" Style="{StaticResource NavButton}" Background="Transparent"
+                            Click="NavSettings_Click" Margin="0,6,0,0"
                             Tag="nav:settings" MouseEnter="NavItem_MouseEnter" MouseLeave="NavItem_MouseLeave">
                         <TextBlock Text="{DynamicResource UiSettings}" Foreground="{DynamicResource Sub}" FontSize="13"/>
-                    </Border>
+                    </Button>
                 </StackPanel>
 
                 <!-- 主面板 -->
@@ -583,7 +585,7 @@
                     <Border Grid.Row="1" Background="{DynamicResource Card}" CornerRadius="12"
                             Padding="12" Margin="0,10,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource BtnPrimary}" Content="{DynamicResource UiHideActiveWindow}" Click="BtnHide_Click"
+                            <Button Style="{StaticResource BtnPrimary}" Content="{DynamicResource UiChooseWindowToHide}" Click="BtnHide_Click"
                                     x:Name="btnHide" MinWidth="130"/>
                             <Button Style="{StaticResource BtnGhost}" Content="{DynamicResource UiShowLastHidden}" Click="BtnShowLast_Click"
                                     Margin="10,0,0,0" MinWidth="110"/>

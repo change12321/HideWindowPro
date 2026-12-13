@@ -54,7 +54,7 @@
   "每个场景可绑定一个热键，把多个分组同时隐藏或同时恢复": "Assign a shortcut to hide or show several groups at once.",
   "切换": "Toggle",
   "删除": "Delete",
-  "baibaiwin v1.3.10 · 数据保存在 %APPDATA%\\隐窗助手": "baibaiwin v1.3.10 · Data: %APPDATA%\\隐窗助手",
+  "baibaiwin v1.3.11 · 数据保存在 %APPDATA%\\隐窗助手": "baibaiwin v1.3.11 · Data: %APPDATA%\\隐窗助手",
   "隐藏列表": "Hidden windows",
   "隐藏分组": "Groups",
   "窗口调节": "Window controls",
@@ -252,5 +252,8 @@
   "青": "Cyan",
   "无法保存窗口恢复记录，请检查配置目录。": "Window recovery records could not be saved. Check the settings folder.",
   "无法写入恢复记录，窗口未隐藏。请检查配置目录。": "The recovery record could not be saved. The window is still visible. Check the settings folder.",
-  "窗口未隐藏，请重试。": "The window could not be hidden. Try again."
+  "窗口未隐藏，请重试。": "The window could not be hidden. Try again.",
+  "选择要隐藏的窗口": "Choose window to hide",
+  "窗口已变化，请重新选择。": "That window changed. Choose a window again.",
+  "没有可隐藏的窗口。": "There are no windows to hide."
 }

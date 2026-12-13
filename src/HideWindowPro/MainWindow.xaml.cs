@@ -1395,7 +1395,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void NavItem_MouseEnter(object sender, MouseEventArgs e)
     {
-        if (sender is not Border b || b.Tag is not string tag) return;
+        if (sender is not FrameworkElement item || item.Tag is not string tag) return;
         var items = NavTipContent(tag);
         if (items.Count == 0) return;
 
@@ -1406,7 +1406,7 @@ public partial class MainWindow : Window
             t.Stop();
             if (!ReferenceEquals(_navTipTimer, t)) return;
             BuildNavTip(tag, items);
-            navTip.PlacementTarget = b;
+            navTip.PlacementTarget = item;
             navTip.IsOpen = true;
         };
         _navTipTimer = t;
@@ -1960,7 +1960,41 @@ public partial class MainWindow : Window
         txtBadge.Text = _store.Items.Count.ToString();
     }
 
-    private void BtnHide_Click(object sender, RoutedEventArgs e) => HideActive();
+    private void BtnHide_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = btnHide, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        foreach (var hwnd in Win32.EnumCandidateWindows())
+        {
+            if (hwnd == _hwnd || (_settings.ProtectCoreWindows && Win32.IsProtectedWindow(hwnd))) continue;
+            var title = Win32.GetWindowTitle(hwnd);
+            if (string.IsNullOrWhiteSpace(title)) continue;
+            uint pid = Win32.GetRealPid(hwnd);
+
+            var heading = new TextBlock { Text = title, MaxWidth = 480, TextTrimming = TextTrimming.CharacterEllipsis };
+            var choice = new MenuItem { Header = heading, ToolTip = title };
+            System.Windows.Automation.AutomationProperties.SetName(choice, title);
+            choice.Click += (_, _) =>
+            {
+                if (!WindowIdentity.Matches(hwnd, pid, 0) || Win32.GetWindowTitle(hwnd) != title)
+                {
+                    ShowStatus(L.T("窗口已变化，请重新选择。"));
+                    return;
+                }
+                HideWindow(hwnd, null);
+            };
+            menu.Items.Add(choice);
+        }
+
+        if (menu.Items.Count == 0)
+        {
+            ShowStatus(L.T("没有可隐藏的窗口。"));
+            return;
+        }
+
+        btnHide.ContextMenu = menu;
+        menu.Closed += (_, _) => btnHide.ContextMenu = null;
+        menu.IsOpen = true;
+    }
     private void BtnShowLast_Click(object sender, RoutedEventArgs e) => ShowLast();
     private void BtnShowAll_Click(object sender, RoutedEventArgs e) => ShowAll();
     private void BtnShowOne_Click(object sender, RoutedEventArgs e)
@@ -2030,10 +2064,10 @@ public partial class MainWindow : Window
         else ForceExit();
     }
 
-    private void NavMain_Click(object sender, MouseButtonEventArgs e) => SwitchPanel("main");
-    private void NavGroups_Click(object sender, MouseButtonEventArgs e) => SwitchPanel("groups");
-    private void NavWindows_Click(object sender, MouseButtonEventArgs e) => SwitchPanel("windows");
-    private void NavSettings_Click(object sender, MouseButtonEventArgs e) => SwitchPanel("settings");
+    private void NavMain_Click(object sender, RoutedEventArgs e) => SwitchPanel("main");
+    private void NavGroups_Click(object sender, RoutedEventArgs e) => SwitchPanel("groups");
+    private void NavWindows_Click(object sender, RoutedEventArgs e) => SwitchPanel("windows");
+    private void NavSettings_Click(object sender, RoutedEventArgs e) => SwitchPanel("settings");
 
     private void SwitchPanel(string panel)
     {
