@@ -12,8 +12,15 @@ public partial class App : System.Windows.Application
     private EventWaitHandle? _showRequest;
     private RegisteredWaitHandle? _showRegistration;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Contains(RestartHandoff.Argument, StringComparer.Ordinal) &&
+            !await RestartHandoff.WaitForPreviousAsync(e.Args))
+        {
+            Shutdown(1);
+            return;
+        }
+
         bool silentStart = e.Args.Contains("--silent", StringComparer.OrdinalIgnoreCase);
         _showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, "HideWindowPro_ShowRequest");
         _mutex = new Mutex(true, "HideWindowPro_SingleInstance", out var created);

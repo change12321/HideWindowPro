@@ -54,7 +54,7 @@
   "每个场景可绑定一个热键，把多个分组同时隐藏或同时恢复": "Assign a shortcut to hide or show several groups at once.",
   "切换": "Toggle",
   "删除": "Delete",
-  "baibaiwin v1.3.11 · 数据保存在 %APPDATA%\\隐窗助手": "baibaiwin v1.3.11 · Data: %APPDATA%\\隐窗助手",
+  "baibaiwin v1.3.12 · 数据保存在 %APPDATA%\\隐窗助手": "baibaiwin v1.3.12 · Data: %APPDATA%\\隐窗助手",
   "隐藏列表": "Hidden windows",
   "隐藏分组": "Groups",
   "窗口调节": "Window controls",
@@ -255,5 +255,7 @@
   "窗口未隐藏，请重试。": "The window could not be hidden. Try again.",
   "选择要隐藏的窗口": "Choose window to hide",
   "窗口已变化，请重新选择。": "That window changed. Choose a window again.",
-  "没有可隐藏的窗口。": "There are no windows to hide."
+  "没有可隐藏的窗口。": "There are no windows to hide.",
+  "无法保存窗口调节记录，窗口未更改。": "The adjustment record could not be saved. The window was left unchanged.",
+  "管理员实例未能接管，当前实例仍在运行。": "The administrator instance could not take over. The current instance is still running."
 }

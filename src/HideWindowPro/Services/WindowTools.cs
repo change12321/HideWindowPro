@@ -19,9 +19,22 @@ public static class WindowTools
             return false;
         }
 
-        bool target = store.Find(h) is not { Topmost: true } && !Win32.IsTopmost(h);
+        var previous = store.Find(h);
+        bool target = previous is not { Topmost: true } && !Win32.IsTopmost(h);
+        if (target && !store.TryPrepareTopmost(h, pid, title))
+        {
+            msg = L.T("无法保存窗口调节记录，窗口未更改。");
+            return false;
+        }
+        if (target && store.Find(h) == null)
+        {
+            store.RollBackChange(h, previous);
+            msg = L.T("原窗口已关闭");
+            return false;
+        }
         if (!Win32.SetTopmost(h, target, true, out int err))
         {
+            if (target) store.RollBackChange(h, previous);
             // 5 = ERROR_ACCESS_DENIED：对方完整性级别比我们高（任务管理器、以管理员运行的程序）。
             // 这不是 bug，是 Windows 的 UIPI 拦着 —— 只能让本程序也提权。
             msg = err == 5
@@ -31,11 +44,12 @@ public static class WindowTools
         }
         if (Win32.IsTopmost(h) != target)
         {
+            if (target) store.RollBackChange(h, previous);
             msg = target ? L.T("该窗口拒绝置顶") : L.T("该窗口要求保持置顶");
             return false;
         }
 
-        if (target) store.SetTopmost(h, pid, title);
+        if (target) store.FinishTopmost(h);
         else store.ClearTopmost(h);
         msg = target ? L.T("已置顶") : L.T("已取消置顶");
         return true;
@@ -71,7 +85,7 @@ public static class WindowTools
         int oldEx;
         int oldAlpha = 255;
         bool layeredByUs = true;
-        bool addedByUs = false;
+        bool addLayered = !Win32.HasLayered(h);
 
         // 判据是「我们真的给它调过透明度」，不是「账本里有这条」：
         // 只置顶过的窗口账本里也有记录，但它的分层样式是我们还没加过的，
@@ -100,10 +114,28 @@ public static class WindowTools
         }
         else
         {
-            oldEx = Win32.SetLayered(h, true);
-            addedByUs = true;
+            oldEx = Win32.GetExStyle(h);
+        }
+
+        if (!store.TryPrepareAlpha(h, pid, oldEx, oldAlpha, layeredByUs, percent, title))
+        {
+            msg = L.T("无法保存窗口调节记录，窗口未更改。");
+            return false;
+        }
+
+        if (store.Find(h) == null)
+        {
+            store.RollBackChange(h, rec);
+            msg = L.T("原窗口已关闭");
+            return false;
+        }
+
+        if (addLayered)
+        {
+            Win32.SetLayered(h, true);
             if (!Win32.HasLayered(h))
             {
+                store.RollBackChange(h, rec);
                 msg = L.T("该窗口不支持透明度调节");
                 return false;
             }
@@ -115,13 +147,14 @@ public static class WindowTools
         if (back is not int got || Math.Abs(got - a) > 2)
         {
             // 没生效：把我们刚加的样式退回去，别留一个"半成品"窗口
-            if (addedByUs) Win32.SetLayered(h, false);
+            if (addLayered) Win32.SetLayered(h, false);
             else if (previousAppliedAlpha is int previous) Win32.SetAlpha(h, (byte)previous);
+            if (addLayered ? !Win32.HasLayered(h) : Win32.GetAlpha(h) == previousAppliedAlpha)
+                store.RollBackChange(h, rec);
             msg = L.T("该窗口不支持透明度调节（设置未生效）");
             return false;
         }
 
-        store.SetAlpha(h, pid, oldEx, oldAlpha, layeredByUs, percent, title);
         msg = L.F($"不透明度 {percent}%");
         return true;
     }

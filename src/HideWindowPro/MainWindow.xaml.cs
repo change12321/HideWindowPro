@@ -260,6 +260,7 @@ public partial class MainWindow : Window
     private void OnTick()
     {
         _store.RetryPendingSave();
+        _winStore.RetryPendingSave();
         bool winPageOpen = IsVisible && PanelWindows.Visibility == Visibility.Visible;
 
         // 没有隐藏项、也没开窗口调节页时，这个定时器无事可做 —— 而这恰恰是绝大部分时间。
@@ -1008,7 +1009,9 @@ public partial class MainWindow : Window
         btnElevate.Visibility = admin ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void BtnElevate_Click(object sender, RoutedEventArgs e)
+    private bool _exiting;
+
+    private async void BtnElevate_Click(object sender, RoutedEventArgs e)
     {
         string? exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe))
@@ -1017,29 +1020,41 @@ public partial class MainWindow : Window
             return;
         }
 
+        btnElevate.IsEnabled = false;
         try
         {
-            Process.Start(new ProcessStartInfo
+            using var handoff = new RestartHandoff();
+            var start = new ProcessStartInfo
             {
                 FileName = exe,
                 UseShellExecute = true,
-                Verb = "runas",          // 触发 UAC
+                Verb = "runas",
                 WorkingDirectory = Path.GetDirectoryName(exe),
-            });
+            };
+            handoff.SetArguments(start);
+            using var child = Process.Start(start);
+            if (child == null || !await handoff.WaitForReadyAsync(child))
+            {
+                ShowStatus(L.T("管理员实例未能接管，当前实例仍在运行。"));
+                return;
+            }
+
+            _exiting = true;
+            try { ShutdownCleanup(preserveHiddenWindows: true); }
+            finally { Application.Current.Shutdown(); }
         }
-        catch (System.ComponentModel.Win32Exception)
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            ShowStatus(L.T("已取消提权"));    // 用户点了「否」
-            return;
+            ShowStatus(L.T("已取消提权"));
         }
         catch (Exception ex)
         {
             ShowStatus(L.F($"提权失败：{ex.Message}"));
-            return;
         }
-
-        // 新实例起来后把老的收拾干净再退：隐藏的窗口恢复、透明度还原、热键注销
-        ForceExit();
+        finally
+        {
+            if (!_exiting) btnElevate.IsEnabled = true;
+        }
     }
 
     /// <summary>
@@ -2533,10 +2548,13 @@ public partial class MainWindow : Window
     /// 关掉「关闭时收进托盘」后点 X，托盘图标会留在通知区（要等鼠标划过才消失），
     /// 全局低级钩子也只能靠进程退出被系统回收。现在统一走这里。
     /// </summary>
-    private void ShutdownCleanup()
+    private void ShutdownCleanup(bool preserveHiddenWindows = false)
     {
-        try { ShowAll(); } catch { }     // 防丢窗口：先把隐藏的都恢复出来
-        UnmuteAll();
+        if (!preserveHiddenWindows)
+        {
+            try { ShowAll(); } catch { }
+            UnmuteAll();
+        }
         if (_store.Items.Count > 0) _store.Save();
         CleanupWindowTools();
         _mouseHook?.Dispose();
@@ -2560,6 +2578,7 @@ public partial class MainWindow : Window
 
     private void ForceExit()
     {
+        _exiting = true;
         ShutdownCleanup();
         Application.Current.Shutdown();
     }
@@ -2582,6 +2601,11 @@ public partial class MainWindow : Window
     {
         // 兜底：分组改名走的是 500ms 防抖，这里补一次落盘，别让最后一次编辑丢掉
         _settings.Save();
+        if (_exiting)
+        {
+            base.OnClosing(e);
+            return;
+        }
         if (_settings.CloseToTray)
         {
             e.Cancel = true;

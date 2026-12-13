@@ -37,10 +37,13 @@ public class WindowStateStore
         public int Alpha { get; set; }
         /// <summary>置顶是我们设的</summary>
         public bool Topmost { get; set; }
+        public bool TopmostPending { get; set; }
+        internal Rec Copy() => (Rec)MemberwiseClone();
         public string Title { get; set; } = "";
     }
 
     private readonly List<Rec> _recs = new();
+    private bool _dirty;
     public IReadOnlyList<Rec> Items => _recs;
     public int Count => _recs.Count;
 
@@ -57,11 +60,18 @@ public class WindowStateStore
     public bool HasTopmost => _recs.Any(r => r.Topmost);
     public bool HasAlpha => _recs.Any(r => r.Alpha > 0);
 
-    public void SetTopmost(IntPtr h, uint pid, string title)
+    internal bool TryPrepareTopmost(IntPtr h, uint pid, string title)
     {
-        var r = Find(h) ?? Add(h, pid);
-        r.Topmost = true;
-        r.Title = title;
+        var record = CopyForChange(h, pid, title);
+        record.Topmost = true;
+        record.TopmostPending = true;
+        return TryReplace(record);
+    }
+
+    internal void FinishTopmost(IntPtr h)
+    {
+        if (Find(h) is not { } record) return;
+        record.TopmostPending = false;
         Save();
     }
 
@@ -70,19 +80,19 @@ public class WindowStateStore
         var r = Find(h);
         if (r == null) return;
         r.Topmost = false;
+        r.TopmostPending = false;
         if (r.Alpha == 0) _recs.Remove(r);
         Save();
     }
 
-    public void SetAlpha(IntPtr h, uint pid, int oldExStyle, int oldAlpha, bool layeredByUs, int percent, string title)
+    internal bool TryPrepareAlpha(IntPtr h, uint pid, int oldExStyle, int oldAlpha, bool layeredByUs, int percent, string title)
     {
-        var r = Find(h) ?? Add(h, pid);
-        r.OldExStyle = oldExStyle;
-        r.OldAlpha = oldAlpha;
-        r.LayeredByUs = layeredByUs;
-        r.Alpha = percent;
-        r.Title = title;
-        Save();
+        var record = CopyForChange(h, pid, title);
+        record.OldExStyle = oldExStyle;
+        record.OldAlpha = oldAlpha;
+        record.LayeredByUs = layeredByUs;
+        record.Alpha = percent;
+        return TryReplace(record);
     }
 
     public void ClearAlpha(IntPtr h)
@@ -94,13 +104,41 @@ public class WindowStateStore
         Save();
     }
 
-    private Rec Add(IntPtr h, uint pid)
+    private Rec CopyForChange(IntPtr handle, uint pid, string title)
     {
-        long handle = h.ToInt64();
-        _recs.RemoveAll(record => record.Hwnd == handle);
-        var r = new Rec { Hwnd = handle, Pid = pid, WindowMarker = WindowIdentity.Mark(h) };
-        _recs.Add(r);
-        return r;
+        var record = Find(handle)?.Copy() ?? new Rec
+        {
+            Hwnd = handle.ToInt64(),
+            Pid = pid,
+            WindowMarker = WindowIdentity.Mark(handle),
+        };
+        record.Title = title;
+        return record;
+    }
+
+    private bool TryReplace(Rec record)
+    {
+        var previous = _recs.FirstOrDefault(item => item.Hwnd == record.Hwnd);
+        int index = previous == null ? _recs.Count : _recs.IndexOf(previous);
+        if (previous != null) _recs.RemoveAt(index);
+        _recs.Insert(index, record);
+        if (Save()) return true;
+
+        _recs.RemoveAt(index);
+        if (previous != null) _recs.Insert(index, previous);
+        return false;
+    }
+
+    internal void RollBackChange(IntPtr handle, Rec? previous)
+    {
+        _recs.RemoveAll(record => record.Hwnd == handle.ToInt64());
+        if (previous != null) _recs.Add(previous);
+        Save();
+    }
+
+    internal void RetryPendingSave()
+    {
+        if (_dirty) Save();
     }
 
     /// <summary>
@@ -171,6 +209,14 @@ public class WindowStateStore
             if (list == null) return;
             _recs.Clear();
             _recs.AddRange(list);
+            foreach (var record in _recs.Where(item => item.TopmostPending).ToList())
+            {
+                record.TopmostPending = false;
+                record.Topmost = IsCurrentWindow(record) && Win32.IsTopmost(new IntPtr(record.Hwnd));
+                if (!record.Topmost && record.Alpha == 0) _recs.Remove(record);
+                _dirty = true;
+            }
+            RetryPendingSave();
         }
         catch
         {
@@ -186,7 +232,7 @@ public class WindowStateStore
         }
     }
 
-    private void Save()
+    private bool Save()
     {
         try
         {
@@ -195,7 +241,13 @@ public class WindowStateStore
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, json);
             File.Move(tmp, FilePath, overwrite: true);
+            _dirty = false;
+            return true;
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _dirty = true;
+            return false;
+        }
     }
 }
