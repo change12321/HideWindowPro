@@ -3,19 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ShowActivated="False" Topmost="True"
-        ResizeMode="NoResize" SizeToContent="Height" Width="245"
+        ResizeMode="NoResize" SizeToContent="Height" Width="278"
         WindowStartupLocation="Manual" Focusable="False">
     <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line2}"
-            BorderThickness="1" CornerRadius="10" Padding="13,11">
+            BorderThickness="1" CornerRadius="14" Padding="16,14">
         <Grid>
             <StackPanel x:Name="panelOpacity">
                 <Grid>
-                    <TextBlock Text="{DynamicResource UiOpacity}" Foreground="{DynamicResource Sub}" FontSize="11"
+                    <TextBlock Text="{DynamicResource UiOpacity}" Foreground="{DynamicResource Sub}" FontSize="12"
                                VerticalAlignment="Bottom"/>
                     <TextBlock x:Name="txtPercent" Text="100%" HorizontalAlignment="Right"
-                               Foreground="{DynamicResource Text}" FontSize="16" FontWeight="Bold"/>
+                               Foreground="{DynamicResource Text}" FontSize="20" FontWeight="Bold"/>
                 </Grid>
-                <Grid Height="4" Margin="0,9,0,0">
+                <Grid Height="6" Margin="0,9,0,0">
                     <Border Background="{DynamicResource Line2}" CornerRadius="2"/>
                     <Grid>
                         <Grid.ColumnDefinitions>

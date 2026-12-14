@@ -8,7 +8,8 @@ namespace HideWindowPro.Services;
 public static class IconCache
 {
     private static readonly Dictionary<string, object?> _cache = new();
-    private const int MaxEntries = 256;
+    private const int MaxEntries = 96;
+    internal static void Clear() => _cache.Clear();
 
     public static System.Windows.Media.ImageSource? Get(string token, string? knownPath)
     {

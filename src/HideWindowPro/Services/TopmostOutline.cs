@@ -73,6 +73,7 @@ public class TopmostOutline : IDisposable
         key = Normalize(key);
         if (key == _colorKey) return;
         _colorKey = key;
+        SetActive(_provider().Any(r => r.Topmost));
 
         if (key == NoneKey)
         {
@@ -84,7 +85,11 @@ public class TopmostOutline : IDisposable
         foreach (var w in _wins.Values) w.SetBrush(_brush);
     }
 
-    public void Start() => _timer.Start();
+    public void SetActive(bool active)
+    {
+        _timer.IsEnabled = active && _colorKey != NoneKey;
+        if (!_timer.IsEnabled) ClearAll();
+    }
 
     public void Dispose()
     {

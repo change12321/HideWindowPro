@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     private MouseHook? _mouseHook;
     private IntPtr _hwnd;
     private const int HotHide = 1, HotShowLast = 2, HotShowAll = 3, HotSummon = 4,
-                      HotTopmost = 5, HotOpacity = 6, HotMoveMonitor = 7, HotEndOpacity = 8;
+                      HotTopmost = 5, HotOpacity = 6, HotMoveMonitor = 7, HotEndOpacity = 8, HotReference = 9;
     private const int HotGroupBase = 100, HotSceneBase = 300;
     private readonly Dictionary<int, bool> _hkStatus = new();
     private readonly List<Func<string>> _hkFailed = new();   // 被别的程序占用、注册失败的热键名
@@ -78,6 +78,7 @@ public partial class MainWindow : Window
     private Button btnResetTop = null!;
     private Button btnResetAlpha = null!;
     private ItemsControl lstWindows = null!;
+    private Button showAvailable = null!;
     private TextBlock txtWinEmpty = null!;
     private ComboBox cmbLanguage = null!;
     private TextBox txtHideKey = null!;
@@ -105,6 +106,8 @@ public partial class MainWindow : Window
         L.Apply(settings.Language);
         _store.SaveFailed += () => NotifyRecoveryProblem(L.T("无法保存窗口恢复记录，请检查配置目录。"));
         InitializeComponent();
+        appVersion.ToolTip = AppSettings.Dir;
+        appVersion.Text = $"baibaiwin   ·   v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";
         try   // 用 exe 内嵌图标作为窗口/任务栏图标
         {
             using var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
@@ -116,6 +119,12 @@ public partial class MainWindow : Window
         catch { }
 
         _settings = settings;
+        _settings.SaveCompleted += SettingsSaveCompleted;
+        if (_settings.LoadFailed)
+        {
+            txtConfigWarning.Text = L.T("配置读取失败，正在使用默认设置。请检查配置目录。");
+            txtConfigWarning.Visibility = Visibility.Visible;
+        }
         opacityPop.Closed += (_, _) =>
         {
             _popRow = null;
@@ -168,6 +177,7 @@ public partial class MainWindow : Window
                 btnResetTop = (Button)content.FindName(nameof(btnResetTop));
                 btnResetAlpha = (Button)content.FindName(nameof(btnResetAlpha));
                 lstWindows = (ItemsControl)content.FindName(nameof(lstWindows));
+                showAvailable = (Button)content.FindName(nameof(showAvailable));
                 txtWinEmpty = (TextBlock)content.FindName(nameof(txtWinEmpty));
                 _winView = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows);
                 _winView.Filter = o => o is WindowRow row && row.IsAdjusted == _showAdjusted;
@@ -182,6 +192,7 @@ public partial class MainWindow : Window
                 txtSummonKey = (TextBox)content.FindName(nameof(txtSummonKey));
                 txtTopmostKey = (TextBox)content.FindName(nameof(txtTopmostKey));
                 txtOpacityKey = (TextBox)content.FindName(nameof(txtOpacityKey));
+                txtReferenceKey = (TextBox)content.FindName(nameof(txtReferenceKey));
                 txtMoveKey = (TextBox)content.FindName(nameof(txtMoveKey));
                 pnlOutlineColors = (StackPanel)content.FindName(nameof(pnlOutlineColors));
                 txtAdminState = (TextBlock)content.FindName(nameof(txtAdminState));
@@ -211,6 +222,7 @@ public partial class MainWindow : Window
         _loading = true;
         try
         {
+            RefreshInteraction();
             cmbLanguage.SelectedValue = _settings.Language;
             chkCloseToTray.IsChecked = _settings.CloseToTray;
             chkAutoStart.IsChecked = _settings.AutoStart;
@@ -228,7 +240,7 @@ public partial class MainWindow : Window
     {
         // 建立热键和托盘所需的句柄，避免静默启动先绘制主窗口。
         new WindowInteropHelper(this).EnsureHandle();
-        ScheduleWorkingSetTrim();
+        QueueAdjustmentTrim();
     }
 
     internal void RevealMainWindow()
@@ -243,22 +255,20 @@ public partial class MainWindow : Window
     {
         Hide();
         EndOpacityAdjust();
-        opacityPop.IsOpen = false;
-        _rows.Clear();
-        ScheduleWorkingSetTrim();
+        ReleaseWindowRows();
+        QueueAdjustmentTrim();
     }
 
-    private void ScheduleWorkingSetTrim()
+    private void ReleaseWindowRows()
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
-        {
-            if (!IsVisible) Win32.TrimWorkingSet();
-        });
+        opacityPop.IsOpen = false;
+        if (_rows.Count != 0) _rows.Clear();
+        IconCache.Clear();
     }
-
 
     private void OnTick()
     {
+        if (_reference.Expired) ReleaseReference();
         _store.RetryPendingSave();
         _winStore.RetryPendingSave();
         bool winPageOpen = IsVisible && PanelWindows.Visibility == Visibility.Visible;
@@ -307,7 +317,7 @@ public partial class MainWindow : Window
         RegisterAllHotkeys();
         _tray = new TrayIconService(
             RevealMainWindow,
-            () => ShowAll(), HideActive, ForceExit);
+            () => ShowAll(), HideActive, ForceExit, _settings);
         InstallMouseHook();
         RefreshTray();
 
@@ -321,11 +331,15 @@ public partial class MainWindow : Window
 
         // 窗口调节账本。第一件事永远是「把上次遗留的半透明还原」：
         // 上一个进程可能是被强杀 / 蓝屏的，那些窗口还卡在半透明，用户自己救不回来。
+        ConfigureSnap();
+        bool recovered = _reference.Restore();
+        if (!recovered) { RefreshTray(); NotifyRecoveryProblem(L.T("参考层未恢复，请检查权限后重试。")); }
         _winStore.Load();
-        int fixedAlpha = _winStore.RecoverOnStart();
+        int fixedAlpha = recovered ? _winStore.RecoverOnStart() : 0;
         _outline = new TopmostOutline(() => _winStore.Items, _settings.OutlineColor, QueueAdjustmentTrim);
-        _outline.Start();
         StartTopmostGuard();
+        _winStore.TopmostChanged += SyncTopmostTimers;
+        SyncTopmostTimers();
         int unresolvedAlpha = _winStore.Items.Count(record => record.Alpha > 0);
         if (unresolvedAlpha > 0)
             Dispatcher.BeginInvoke(() => ShowStatus(L.F($"有 {unresolvedAlpha} 个窗口的透明度尚未恢复，可在窗口调节页重试。")));
@@ -363,7 +377,7 @@ public partial class MainWindow : Window
             _tray?.Update(
                 _settings.Groups.Select((g, i) => (g.Name, (Action)(() => ToggleGroup(i)))).ToList(),
                 _settings.Scenes.Select((s, i) => (s.Name, (Action)(() => ToggleScene(i)))).ToList(),
-                _store.Items.Count);
+                _store.Items.Count, _settings, ShowLast, _reference.Active ? () => ReleaseReference() : null);
         }
         catch { }
     }
@@ -393,6 +407,7 @@ public partial class MainWindow : Window
                     case HotTopmost: HotkeyToggleTopmost(); break;
                     case HotOpacity: HotkeyOpacity(); break;
                     case HotEndOpacity: EndOpacityAdjust(applyPending: true); break;
+                    case HotReference: ToggleReference(); break;
                     case HotMoveMonitor: HotkeyMoveMonitor(); break;
                     case HotSummon:
                         RevealMainWindow();
@@ -404,8 +419,10 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    private int _registeredCount;
     private void RegisterAllHotkeys()
     {
+        _registeredCount = 0;
         _hkFailed.Clear();
         _hotkeyErrors.Clear();
         for (int id = HotHide; id <= HotMoveMonitor; id++) Win32.UnregisterHotKey(_hwnd, id);
@@ -418,6 +435,8 @@ public partial class MainWindow : Window
         Register(HotSummon, "呼出主窗口", _settings.Summon);
         Register(HotTopmost, "置顶 / 取消置顶", _settings.Topmost);
         Register(HotOpacity, "透明度调节", _settings.Opacity);
+        Win32.UnregisterHotKey(_hwnd, HotReference);
+        Register(HotReference, "参考层", _settings.Reference);
         Register(HotMoveMonitor, "切换到下一块屏", _settings.MoveMonitor);
 
         _hkStatus.Clear();
@@ -474,8 +493,11 @@ public partial class MainWindow : Window
 
     /// <summary>统一的注册入口：危险组合一律不注册，其余交给系统</summary>
     private bool TryRegisterHotKey(int id, uint mods, uint vk)
-        => HotkeyText.Danger(mods, vk) == null
-           && Win32.RegisterHotKey(_hwnd, id, mods | Win32.MOD_NOREPEAT, vk);
+    {
+        if (HotkeyText.Danger(mods, vk) != null || !Win32.RegisterHotKey(_hwnd, id, mods | Win32.MOD_NOREPEAT, vk)) return false;
+        _registeredCount++;
+        return true;
+    }
 
     // ---------- 核心动作 ----------
     private void HideActive()
@@ -488,6 +510,7 @@ public partial class MainWindow : Window
     private bool HideWindow(IntPtr hwnd, int? groupId)
     {
         if (hwnd == IntPtr.Zero || hwnd == _hwnd) return false;
+        if (_reference.Owns(hwnd) && !ReleaseReference()) return false;
         if (!Win32.IsWindowVisible(hwnd) || Win32.IsCloaked(hwnd)) return false;
 
         var title = Win32.GetWindowTitle(hwnd);
@@ -682,13 +705,25 @@ public partial class MainWindow : Window
             Interval = TimeSpan.FromSeconds(1),
         };
         t.Tick += (_, _) => GuardTopmost();
-        t.Start();
         _guardTimer = t;
+    }
+
+    private void SyncTopmostTimers()
+    {
+        bool active = _winStore.HasTopmost;
+        _outline?.SetActive(active);
+        if (_guardTimer != null) _guardTimer.IsEnabled = active;
+        if (!active) _guardRetry.Clear();
+        else if (_guardRetry.Count > 0)
+            foreach (var h in _guardRetry.Keys.ToArray())
+                if (_winStore.Find(h) is not { Topmost: true }) _guardRetry.Remove(h);
     }
 
     private void GuardTopmost()
     {
-        if (_winStore.Items.Count == 0) return;
+        _winStore.Prune();
+        if (!_winStore.HasTopmost) return;
+        bool refresh = false;
 
         foreach (var rec in _winStore.Items)
         {
@@ -713,7 +748,7 @@ public partial class MainWindow : Window
             if (!Win32.IsHungAppWindow(h) && Win32.SetTopmost(h, true, false, out _) && Win32.IsTopmost(h))
             {
                 _guardRetry.Remove(h);
-                if (PanelWindows.Visibility == Visibility.Visible) RefreshWindowList();
+                refresh = true;
             }
             else
             {
@@ -722,6 +757,7 @@ public partial class MainWindow : Window
                 _guardRetry[h] = (fails, DateTime.Now.AddSeconds(fails * 2));
             }
         }
+        if (refresh) RefreshWindowList();
     }
 
     /// <summary>
@@ -752,7 +788,8 @@ public partial class MainWindow : Window
 
             var (pid, proc, exe) = GetProcInfo(h);
             var rec = _winStore.Find(h);
-            bool adjustedHere = rec != null && (rec.Topmost || rec.Alpha > 0);
+            bool reference = _reference.Owns(h);
+            bool adjustedHere = reference || rec != null && (rec.Topmost || rec.Alpha > 0);
             if (adjustedHere) adjusted++;
 
             // 以账本为准：账本说「我们让它置顶」就一直显示为已置顶。
@@ -761,7 +798,7 @@ public partial class MainWindow : Window
             bool topmost = rec is { Topmost: true } || Win32.IsTopmost(h);
             // 没入账的窗口也要显示它的真实不透明度：CAD 那种「本来就分层」的窗口
             // 会一直处在 72%，列表里却写 100%，用户看了会以为是自己眼花
-            int alpha = rec is { Alpha: > 0 } ? rec.Alpha
+            int alpha = !reference && rec is { Alpha: > 0 } ? rec.Alpha
                       : Win32.GetAlpha(h) is int raw ? Math.Clamp((int)Math.Round(raw * 100 / 255.0), 1, 100)
                       : 100;
             bool canOpacity = WindowTools.CanAdjustOpacity(h);
@@ -772,6 +809,7 @@ public partial class MainWindow : Window
 
             if (existing.TryGetValue(h, out var row))
             {
+                row.Reference = reference;
                 row.Update(title, label, topmost, alpha, mon, min, canOpacity, note, adjustedHere);
             }
             else
@@ -780,8 +818,9 @@ public partial class MainWindow : Window
                 {
                     Handle = h,
                     Pid = pid,
-                    Icon = string.IsNullOrEmpty(exe) ? null : IconCache.Get(exe, null),
+                    IconToken = exe,
                 };
+                nr.Reference = reference;
                 nr.Update(title, label, topmost, alpha, mon, min, canOpacity, note, adjustedHere);
                 _rows.Add(nr);
             }
@@ -809,8 +848,8 @@ public partial class MainWindow : Window
         txtSegTodo.Foreground = (System.Windows.Media.Brush)FindResource(_showAdjusted ? "Sub" : "Text");
 
         // 没有可撤的东西就灰掉，比「点了没反应」清楚
-        btnResetTop.IsEnabled = _winStore.HasTopmost;
-        btnResetAlpha.IsEnabled = _winStore.HasAlpha;
+        btnResetTop.IsEnabled = _reference.Active || _winStore.HasTopmost;
+        btnResetAlpha.IsEnabled = _reference.Active || _winStore.HasAlpha;
 
         txtNavWindows.Text = _adjustedCount > 0 ? L.F($"窗口调节 ({_adjustedCount})") : L.T("窗口调节");
     }
@@ -818,6 +857,7 @@ public partial class MainWindow : Window
     private void UpdateWinEmptyState()
     {
         bool empty = !_rows.Any(r => r.IsAdjusted == _showAdjusted);
+        showAvailable.Visibility = empty && _showAdjusted && _totalWindows > _adjustedCount ? Visibility.Visible : Visibility.Collapsed;
         txtWinEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         if (!empty) return;
         txtWinEmpty.Text = _showAdjusted
@@ -834,11 +874,13 @@ public partial class MainWindow : Window
     }
 
     private void SegAdjusted_Click(object sender, MouseButtonEventArgs e) => SetSegment(true);
+    private void ShowAvailable_Click(object sender, RoutedEventArgs e) => SetSegment(false);
     private void SegTodo_Click(object sender, MouseButtonEventArgs e) => SetSegment(false);
 
     private void BtnTopmost_Click(object sender, RoutedEventArgs e)
     {
         if (((Button)sender).DataContext is not WindowRow row) return;
+        if (_reference.Owns(row.Handle)) { ShowStatus(L.T("请先退出当前参考层。")); return; }
         if (!Win32.IsWindow(row.Handle))
         {
             ShowStatus(L.T("该窗口已经关闭"));
@@ -854,6 +896,7 @@ public partial class MainWindow : Window
     private void BtnOpacity_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.DataContext is not WindowRow row) return;
+        if (_reference.Owns(row.Handle)) { ShowStatus(L.T("请先退出当前参考层。")); return; }
         if (!Win32.IsWindow(row.Handle))
         {
             ShowStatus(L.T("该窗口已经关闭"));
@@ -1147,6 +1190,7 @@ public partial class MainWindow : Window
 
     private void BtnResetTop_Click(object sender, RoutedEventArgs e)
     {
+        if (_reference.Active && !ReleaseReference()) return;
         int n = 0;
         int failed = 0;
         foreach (var rec in _winStore.Items.Where(r => r.Topmost).ToList())
@@ -1169,6 +1213,7 @@ public partial class MainWindow : Window
 
     private void BtnResetAlpha_Click(object sender, RoutedEventArgs e)
     {
+        if (_reference.Active && !ReleaseReference()) return;
         _winStore.Prune();
         int count = _winStore.RestoreAllAlpha();
         int failed = _winStore.Items.Count(record => record.Alpha > 0);
@@ -1189,6 +1234,7 @@ public partial class MainWindow : Window
         pid = 0;
 
         if (h == IntPtr.Zero || h == _hwnd) { Flash(L.T("请先切到要调节的窗口")); return false; }
+        if (_reference.Owns(h)) { Flash(L.T("请先退出当前参考层。")); return false; }
         if (!Win32.IsWindowVisible(h) || Win32.IsCloaked(h)) { Flash(L.T("当前窗口不可操作")); return false; }
 
         title = Win32.GetWindowTitle(h);
@@ -1376,11 +1422,11 @@ public partial class MainWindow : Window
     private void QueueAdjustmentTrim()
     {
         if (IsVisible) return;
-        _adjustmentTrimTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.ApplicationIdle,
+        _adjustmentTrimTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(1400), DispatcherPriority.ApplicationIdle,
             (_, _) =>
             {
                 _adjustmentTrimTimer!.Stop();
-                if (_overlay == null && !_winStore.HasTopmost) ScheduleWorkingSetTrim();
+                if (!IsVisible && _overlay == null && !_exiting) Win32.TrimWorkingSet();
             }, Dispatcher);
         _adjustmentTrimTimer.Stop();
         _adjustmentTrimTimer.Start();
@@ -1449,6 +1495,7 @@ public partial class MainWindow : Window
             case "nav:windows":
                 list.Add((L.T("置顶 / 取消置顶"), _settings.Topmost.Display));
                 list.Add((L.T("透明度（滚轮调）"), _settings.Opacity.Display));
+                list.Add((L.T("参考层"), _settings.Reference.Display));
                 list.Add((L.T("切换到下一块屏"), _settings.MoveMonitor.Display));
                 break;
         }
@@ -1636,7 +1683,8 @@ public partial class MainWindow : Window
         int sel = lstGroups.SelectedIndex;
         lstGroups.ItemsSource = null;
         lstGroups.ItemsSource = _settings.Groups
-            .Select((g, i) => $"{g.Name}    ⌨ {(g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置"))}").ToList();
+            .Select(g => new { g.Name, KeyLabel = g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置") }).ToList();
+        ((TextBlock)((FrameworkElement)PanelGroups.Content).FindName("groupEmpty")).Visibility = _settings.Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         GroupDetail.Visibility = _settings.Groups.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         txtNavGroups.Text = L.F($"隐藏分组 ({_settings.Groups.Count})");
         if (_settings.Groups.Count > 0)
@@ -1756,7 +1804,7 @@ public partial class MainWindow : Window
             if (sel < _settings.Groups.Count)
             {
                 lstGroups.ItemsSource = _settings.Groups
-                    .Select((g, i) => $"{g.Name}    ⌨ {(g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置"))}").ToList();
+                    .Select(g => new { g.Name, KeyLabel = g.Hotkey.IsSet ? g.Hotkey.Display : L.T("未设置") }).ToList();
                 lstGroups.SelectedIndex = sel;
             }
             RefreshTray();   // 托盘菜单里的分组名也要跟着更新
@@ -1887,6 +1935,7 @@ public partial class MainWindow : Window
         if (!ConfirmSettingsChanges(L.T("导入配置预览"), changes, L.T("确认后可用「撤销上次导入」恢复。"))) return;
         try
         {
+            _settings.EnsureWritable();
             _settings.SaveUndo();
             imported.SaveOrThrow();
         }
@@ -1908,6 +1957,7 @@ public partial class MainWindow : Window
             var previous = AppSettings.ReadUndo();
             var changes = _settings.DescribeChanges(previous);
             if (changes.Count > 0 && !ConfirmSettingsChanges(L.T("撤销上次导入"), changes, L.T("将恢复导入前保存的配置。"))) return;
+            _settings.EnsureWritable();
             previous.SaveOrThrow();
             ApplyImportedSettings(previous, includesStartup: true);
             File.Delete(AppSettings.UndoFile);
@@ -1924,10 +1974,19 @@ public partial class MainWindow : Window
         MessageBox.Show(this, string.Join(Environment.NewLine, changes) + Environment.NewLine + Environment.NewLine + note,
             title, MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
 
+    private void SettingsSaveCompleted(bool saved)
+    {
+        txtConfigWarning.Text = saved ? "" : L.T("配置未保存。请检查配置目录的写入权限和磁盘空间。");
+        txtConfigWarning.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void ApplyImportedSettings(AppSettings imported, bool includesStartup)
     {
         var previous = _settings;
+        previous.SaveCompleted -= SettingsSaveCompleted;
         _settings = imported;
+        _settings.SaveCompleted += SettingsSaveCompleted;
+        SettingsSaveCompleted(true);
         RefreshInterfaceLanguage();
         if (previous.Groups.Count != imported.Groups.Count ||
             previous.Groups.Where((group, index) => group.Name != imported.Groups[index].Name ||
@@ -1945,6 +2004,7 @@ public partial class MainWindow : Window
         ThemeService.Apply(_settings.Theme);
         RefreshSettingsControls();
         InstallMouseHook();
+        ConfigureSnap();
         SyncOutlineChipSelection();
         _outline?.SetColor(_settings.OutlineColor);
         RegisterAllHotkeys();
@@ -1967,6 +2027,10 @@ public partial class MainWindow : Window
         bool empty = _store.Items.Count == 0;
         EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.IsHitTestVisible = false;
+        Grid.SetRow(mainActions, empty ? 0 : 1);
+        mainActions.VerticalAlignment = empty ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        mainActions.Margin = empty ? new Thickness(12,184,12,0) : new Thickness(0,12,0,0);
+        showRecent.Visibility = showEveryone.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         if (empty)
         {
             txtEmptyTitle.Text = L.T("暂无隐藏的窗口");
@@ -2092,10 +2156,12 @@ public partial class MainWindow : Window
             case "windows": LoadPanel(PanelWindows); break;
             case "settings": LoadPanel(PanelSettings); break;
         }
+        bool leavingWindows = PanelWindows.Visibility == Visibility.Visible && panel != "windows";
         PanelMain.Visibility = panel == "main" ? Visibility.Visible : Visibility.Collapsed;
         PanelGroups.Visibility = panel == "groups" ? Visibility.Visible : Visibility.Collapsed;
         PanelWindows.Visibility = panel == "windows" ? Visibility.Visible : Visibility.Collapsed;
         PanelSettings.Visibility = panel == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        if (leavingWindows) ReleaseWindowRows();
         if (panel == "groups") RefreshGroups();
         if (panel == "settings")
         {
@@ -2108,20 +2174,48 @@ public partial class MainWindow : Window
 
     private void UpdateNav()
     {
-        var active = FindResource("Card") as System.Windows.Media.Brush;
-        NavMain.Background = PanelMain.Visibility == Visibility.Visible ? active : System.Windows.Media.Brushes.Transparent;
-        NavGroups.Background = PanelGroups.Visibility == Visibility.Visible ? active : System.Windows.Media.Brushes.Transparent;
-        NavWindows.Background = PanelWindows.Visibility == Visibility.Visible ? active : System.Windows.Media.Brushes.Transparent;
-        NavSettings.Background = PanelSettings.Visibility == Visibility.Visible ? active : System.Windows.Media.Brushes.Transparent;
+        void SelectNav(Button button, UIElement panel, string title)
+        {
+            bool selected = panel.Visibility == Visibility.Visible;
+            button.Background = selected ? (System.Windows.Media.Brush)FindResource("Soft") : System.Windows.Media.Brushes.Transparent;
+            button.Foreground = (System.Windows.Media.Brush)FindResource(selected ? "Text" : "Sub");
+            button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+            if (selected) pageTitle.SetResourceReference(TextBlock.TextProperty, title);
+        }
+        SelectNav(NavMain, PanelMain, "UiHiddenWindows");
+        SelectNav(NavGroups, PanelGroups, "UiGroups");
+        SelectNav(NavWindows, PanelWindows, "UiWindowControls");
+        SelectNav(NavSettings, PanelSettings, "UiSettings");
         txtBadge.Text = _store.Items.Count.ToString();
     }
 
     // ---------- 热键捕获 ----------
+    private void ClearShortcut_Click(object sender, RoutedEventArgs e) => ClearShortcut((string)((Button)sender).Tag);
+
+    private void ClearShortcut(string tag)
+    {
+        var s0 = ResolveHotkeySetting(tag);
+        if (s0 == null) return;
+        s0.Mods = 0; s0.Key = 0; s0.Display = "未设置";
+        _settings.Save();
+        RegisterAllHotkeys();
+        RefreshKeyBoxes();
+        RefreshScenes();
+        if (tag == "group")
+        {
+            txtGroupKey.Text = L.T("未设置");
+            RefreshGroups();
+            RefreshGroupDetail();
+        }
+    }
+
     private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         var box = (TextBox)sender;
         var tag = (string)box.Tag;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.Tab) return;
 
         if (!box.IsReadOnly)
         {
@@ -2157,19 +2251,7 @@ public partial class MainWindow : Window
         // Delete / Backspace：清除热键（变空）
         if (key is Key.Delete or Key.Back)
         {
-            var s0 = ResolveHotkeySetting(tag);
-            if (s0 == null) return;
-            s0.Mods = 0; s0.Key = 0; s0.Display = "未设置";
-            _settings.Save();
-            RegisterAllHotkeys();
-            RefreshKeyBoxes();
-            RefreshScenes();
-            if (tag == "group")
-            {
-                txtGroupKey.Text = L.T("未设置");
-                RefreshGroups();
-                RefreshGroupDetail();
-            }
+            ClearShortcut(tag);
             return;
         }
 
@@ -2258,6 +2340,7 @@ public partial class MainWindow : Window
             "summon" => _settings.Summon,
             "topmost" => _settings.Topmost,
             "opacity" => _settings.Opacity,
+            "reference" => _settings.Reference,
             "movemonitor" => _settings.MoveMonitor,
             "group" => _selGroup >= 0 && _selGroup < _settings.Groups.Count
                 ? _settings.Groups[_selGroup].Hotkey : null,
@@ -2277,6 +2360,7 @@ public partial class MainWindow : Window
             (L.T("呼出主窗口"), _settings.Summon, "summon"),
             (L.T("置顶 / 取消置顶"), _settings.Topmost, "topmost"),
             (L.T("透明度调节"), _settings.Opacity, "opacity"),
+            (L.T("参考层"), _settings.Reference, "reference"),
             (L.T("切换到下一块屏"), _settings.MoveMonitor, "movemonitor"),
         };
         items.AddRange(_settings.Groups.Select((g, i) => (L.F($"分组「{g.Name}」"), g.Hotkey, $"group:{i}")));
@@ -2308,6 +2392,7 @@ public partial class MainWindow : Window
         txtSummonKey.Text = _settings.Summon.IsSet ? _settings.Summon.Display : "";
         txtTopmostKey.Text = _settings.Topmost.IsSet ? _settings.Topmost.Display : "";
         txtOpacityKey.Text = _settings.Opacity.IsSet ? _settings.Opacity.Display : "";
+        txtReferenceKey.Text = _settings.Reference.IsSet ? _settings.Reference.Display : "";
         txtMoveKey.Text = _settings.MoveMonitor.IsSet ? _settings.MoveMonitor.Display : "";
         SetHotkeyFeedback(txtHideKey, _hotkeyErrors.GetValueOrDefault(HotHide)?.Invoke());
         SetHotkeyFeedback(txtShowLastKey, _hotkeyErrors.GetValueOrDefault(HotShowLast)?.Invoke());
@@ -2315,6 +2400,7 @@ public partial class MainWindow : Window
         SetHotkeyFeedback(txtSummonKey, _hotkeyErrors.GetValueOrDefault(HotSummon)?.Invoke());
         SetHotkeyFeedback(txtTopmostKey, _hotkeyErrors.GetValueOrDefault(HotTopmost)?.Invoke());
         SetHotkeyFeedback(txtOpacityKey, _hotkeyErrors.GetValueOrDefault(HotOpacity)?.Invoke());
+        SetHotkeyFeedback(txtReferenceKey, _hotkeyErrors.GetValueOrDefault(HotReference)?.Invoke());
         SetHotkeyFeedback(txtMoveKey, _hotkeyErrors.GetValueOrDefault(HotMoveMonitor)?.Invoke());
     }
 
@@ -2424,9 +2510,7 @@ public partial class MainWindow : Window
     private void ChkAuto_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _settings.AutoStart = chkAutoStart.IsChecked == true;
-        _settings.Save();
-        ApplyAutoStart();
+        SaveStartupOptions();
     }
 
     private void ApplyAutoStart()
@@ -2504,9 +2588,27 @@ public partial class MainWindow : Window
     private void ChkSilent_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        SaveStartupOptions();
+    }
+
+    private void SaveStartupOptions()
+    {
+        var previous = (_settings.AutoStart, _settings.SilentStart);
+        _settings.AutoStart = chkAutoStart.IsChecked == true;
         _settings.SilentStart = chkSilentStart.IsChecked == true;
-        _settings.Save();
-        ApplyAutoStart();   // 静默启动改变 Run 命令行参数
+        if (_settings.Save())
+        {
+            ApplyAutoStart();
+            return;
+        }
+        (_settings.AutoStart, _settings.SilentStart) = previous;
+        _loading = true;
+        try
+        {
+            chkAutoStart.IsChecked = _settings.AutoStart;
+            chkSilentStart.IsChecked = _settings.SilentStart;
+        }
+        finally { _loading = false; }
     }
 
     private void ChkLight_Changed(object sender, RoutedEventArgs e)
@@ -2590,8 +2692,10 @@ public partial class MainWindow : Window
     /// </summary>
     private void CleanupWindowTools()
     {
-        try { _winStore.RestoreAllAlpha(); } catch { }
+        _snap.Dispose();
+        try { if (_reference.Restore()) _winStore.RestoreAllAlpha(); } catch { }
         EndOpacityAdjust();
+        _winStore.TopmostChanged -= SyncTopmostTimers;
         _outline?.Dispose();
         _outline = null;
         CloseOverlay(trim: false);
@@ -2600,7 +2704,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         // 兜底：分组改名走的是 500ms 防抖，这里补一次落盘，别让最后一次编辑丢掉
-        _settings.Save();
+        if (!_removing) _settings.Save();
         if (_exiting)
         {
             base.OnClosing(e);

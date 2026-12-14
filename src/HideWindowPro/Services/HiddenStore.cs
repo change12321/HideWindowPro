@@ -41,7 +41,6 @@ public class HiddenRecord
     public uint Pid { get; set; }
     public int WindowMarker { get; set; }
     public long ProcessStart { get; set; }
-    public string Title { get; set; } = "";
     public string Process { get; set; } = "";
     public int? GroupId { get; set; }
     public bool HasPlacement { get; set; }
@@ -68,6 +67,8 @@ public class HiddenStore
     /// <summary>批量操作（全部显示、切换分组/场景）时把多次落盘合并成一次。
     /// 之前每个窗口单独 Save，恢复 8 个窗口就是 8 次完整 JSON 序列化 + 8 次写盘。</summary>
     private int _batchDepth;
+    internal bool PendingWrite => _dirty;
+    internal bool ReadFailed { get; private set; }
     private bool _dirty;
     private bool _saveFailureReported;
 
@@ -139,6 +140,7 @@ public class HiddenStore
 
     private bool SaveNow(bool notifyOnFailure = true)
     {
+        if (ReadFailed) return false;
         try
         {
             Directory.CreateDirectory(AppSettings.Dir);
@@ -148,7 +150,6 @@ public class HiddenStore
                 Pid = i.Pid,
                 WindowMarker = i.WindowMarker,
                 ProcessStart = i.ProcessStart,
-                Title = i.Title,
                 Process = i.Process,
                 GroupId = i.GroupId,
                 HasPlacement = i.Placement.HasPlacement,
@@ -187,7 +188,7 @@ public class HiddenStore
         {
             if (!System.IO.File.Exists(FilePath)) return 0;
             var recs = JsonSerializer.Deserialize<List<HiddenRecord>>(System.IO.File.ReadAllText(FilePath));
-            if (recs == null) return 0;
+            if (recs == null || recs.Any(r => r == null)) throw new JsonException();
             var list = new List<HiddenItem>();
             var releaseMute = new List<HiddenRecord>();
             foreach (var r in recs)
@@ -206,7 +207,7 @@ public class HiddenStore
                 }
                 list.Add(new HiddenItem
                 {
-                    Handle = h, Pid = r.Pid, Title = r.Title, Process = r.Process, GroupId = r.GroupId,
+                    Handle = h, Pid = r.Pid, Title = Win32.GetWindowTitle(h), Process = r.Process, GroupId = r.GroupId,
                     WindowMarker = r.WindowMarker, ProcessStart = r.ProcessStart,
                     Placement = new PlacementRec
                     {
@@ -229,7 +230,7 @@ public class HiddenStore
             restored = list.Count;
             Save();
         }
-        catch { }
+        catch { ReadFailed = true; }
         return restored;
     }
 }

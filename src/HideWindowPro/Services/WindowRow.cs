@@ -13,7 +13,9 @@ public class WindowRow : INotifyPropertyChanged
 {
     public IntPtr Handle { get; init; }
     public uint Pid { get; init; }
-    public System.Windows.Media.ImageSource? Icon { get; init; }
+    internal string? IconToken { get; init; }
+    // Only materialized rows request icons. The shared cache owns the bitmap.
+    public System.Windows.Media.ImageSource? Icon => string.IsNullOrEmpty(IconToken) ? null : IconCache.Get(IconToken, null);
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -67,6 +69,9 @@ public class WindowRow : INotifyPropertyChanged
     /// </summary>
     public bool IsAdjusted { get => _adjusted; private set => Set(ref _adjusted, value); }
 
+    private bool _reference;
+    public bool Reference { get => _reference; set { if (Set(ref _reference, value)) Notify(nameof(ReferenceText)); } }
+    public string ReferenceText => L.T(Reference ? "退出参考层" : "参考层");
     public bool IsLow => _alpha < 15;
 
     public string TopmostText => _topmost ? L.T("取消置顶") : L.T("置顶");
@@ -107,7 +112,7 @@ public class WindowRow : INotifyPropertyChanged
         Note = note;
         IsAdjusted = adjusted;
 
-        if (!string.IsNullOrEmpty(title))
+        if (!string.IsNullOrWhiteSpace(title))
         {
             var c = title.TrimStart()[0];
             Initial = char.IsLetterOrDigit(c) ? char.ToUpperInvariant(c).ToString() : "·";

@@ -39,10 +39,13 @@ public class WindowStateStore
         public bool Topmost { get; set; }
         public bool TopmostPending { get; set; }
         internal Rec Copy() => (Rec)MemberwiseClone();
+        [System.Text.Json.Serialization.JsonIgnore]
         public string Title { get; set; } = "";
     }
 
     private readonly List<Rec> _recs = new();
+    internal bool PendingWrite => _dirty;
+    internal bool ReadFailed { get; private set; }
     private bool _dirty;
     public IReadOnlyList<Rec> Items => _recs;
     public int Count => _recs.Count;
@@ -57,6 +60,7 @@ public class WindowStateStore
         return null;
     }
 
+    internal event Action? TopmostChanged;
     public bool HasTopmost => _recs.Any(r => r.Topmost);
     public bool HasAlpha => _recs.Any(r => r.Alpha > 0);
 
@@ -73,6 +77,7 @@ public class WindowStateStore
         if (Find(h) is not { } record) return;
         record.TopmostPending = false;
         Save();
+        TopmostChanged?.Invoke();
     }
 
     public void ClearTopmost(IntPtr h)
@@ -83,6 +88,7 @@ public class WindowStateStore
         r.TopmostPending = false;
         if (r.Alpha == 0) _recs.Remove(r);
         Save();
+        TopmostChanged?.Invoke();
     }
 
     internal bool TryPrepareAlpha(IntPtr h, uint pid, int oldExStyle, int oldAlpha, bool layeredByUs, int percent, string title)
@@ -196,7 +202,9 @@ public class WindowStateStore
 
     public void Prune()
     {
-        if (_recs.RemoveAll(record => !IsCurrentWindow(record)) > 0) Save();
+        if (_recs.RemoveAll(record => !IsCurrentWindow(record)) == 0) return;
+        Save();
+        TopmostChanged?.Invoke();
     }
 
 
@@ -206,7 +214,7 @@ public class WindowStateStore
         {
             if (!File.Exists(FilePath)) return;
             var list = JsonSerializer.Deserialize<List<Rec>>(File.ReadAllText(FilePath));
-            if (list == null) return;
+            if (list == null || list.Any(r => r == null)) throw new JsonException();
             _recs.Clear();
             _recs.AddRange(list);
             foreach (var record in _recs.Where(item => item.TopmostPending).ToList())
@@ -220,6 +228,7 @@ public class WindowStateStore
         }
         catch
         {
+            ReadFailed = true;
             // 账本是「哪些窗口还卡在半透明」的唯一依据。解析失败时绝不能静默当成空账本
             // —— 那会让这些窗口永久救不回来。先留一份损坏副本，RecoverOnStart() 随后的
             // Save() 会覆盖原文件，副本是唯一能人工排查/找回记录的凭据。
@@ -234,10 +243,11 @@ public class WindowStateStore
 
     private bool Save()
     {
+        if (ReadFailed) return false;
         try
         {
             Directory.CreateDirectory(AppSettings.Dir);
-            var json = JsonSerializer.Serialize(_recs, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(_recs);
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, json);
             File.Move(tmp, FilePath, overwrite: true);

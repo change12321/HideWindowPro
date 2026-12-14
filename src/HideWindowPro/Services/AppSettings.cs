@@ -29,7 +29,7 @@ public class SceneInfo
     public HotkeySetting Hotkey { get; set; } = new() { Mods = Win32.MOD_CONTROL | Win32.MOD_ALT, Key = 0, Display = "" };
 }
 
-public class AppSettings
+public partial class AppSettings
 {
     public HotkeySetting Hide { get; set; } = new();
     public HotkeySetting ShowLast { get; set; } = new();
@@ -53,14 +53,23 @@ public class AppSettings
 
     public HotkeySetting Topmost { get; set; } = new();
     public HotkeySetting Opacity { get; set; } = new();
+    public HotkeySetting Reference { get; set; } = new();
+    public int ReferenceOpacity { get; set; } = 60;
+    public bool SnapWindows { get; set; }
+    public bool TrayHide { get; set; } = true;
+    public bool TrayShow { get; set; } = true;
+    public bool TrayGroups { get; set; } = true;
+    public bool TrayScenes { get; set; } = true;
+    public int TrayDouble { get; set; } = 1;
+    public int TrayMiddle { get; set; }
+
     public HotkeySetting MoveMonitor { get; set; } = new();
 
     // ---- v1.3.3 新增：置顶描边外观 ----
     // Accent = 跟随主题（默认）；Blue/Green/Amber/Violet/Red/Cyan = 固定色；None = 不描边
     public string OutlineColor { get; set; } = "Accent";
 
-    public static string Dir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "隐窗助手");
+
 
     /// <summary>改名前的旧目录（配置还在里面，需要一次性迁移）</summary>
     private static string LegacyDir => Path.Combine(
@@ -75,14 +84,15 @@ public class AppSettings
     {
         try
         {
-            if (System.IO.File.Exists(File)) return;          // 已是新目录，无需迁移
+            if (Portable || System.IO.File.Exists(File)) return;          // 已是新目录，无需迁移
             if (!Directory.Exists(LegacyDir)) return;
             Directory.CreateDirectory(Dir);
             foreach (var name in new[] { "settings.json", "hidden.json" })
             {
                 var src = Path.Combine(LegacyDir, name);
-                if (System.IO.File.Exists(src))
-                    System.IO.File.Copy(src, Path.Combine(Dir, name), true);
+                var dest = Path.Combine(Dir, name);
+                if (System.IO.File.Exists(src) && !System.IO.File.Exists(dest))
+                    System.IO.File.Copy(src, dest);
             }
         }
         catch { }
@@ -92,11 +102,24 @@ public class AppSettings
     {
         try
         {
-            if (System.IO.File.Exists(File))
-                return Deserialize(System.IO.File.ReadAllText(File));
+            return Deserialize(System.IO.File.ReadAllText(File));
         }
-        catch { }
-        return new AppSettings();
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new AppSettings();
+        }
+        catch (JsonException)
+        {
+            // Preserve the original before a later settings change can replace it.
+            var backup = File + "." + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + ".corrupt";
+            try { System.IO.File.Copy(File, backup); }
+            catch { return new AppSettings { _blockOverwrite = true, LoadFailed = true }; }
+            return new AppSettings { LoadFailed = true };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new AppSettings { _blockOverwrite = true, LoadFailed = true };
+        }
     }
 
     public static AppSettings Import(string json, AppSettings current, out bool includesStartup)
@@ -131,6 +154,10 @@ public class AppSettings
         settings.Summon ??= new HotkeySetting();
         settings.Topmost ??= new HotkeySetting();
         settings.Opacity ??= new HotkeySetting();
+        settings.Reference ??= new HotkeySetting();
+        if (settings.ReferenceOpacity is < 15 or > 95) settings.ReferenceOpacity = 60;
+        if (settings.TrayDouble is < 0 or > 4) settings.TrayDouble = 1;
+        if (settings.TrayMiddle is < 0 or > 4) settings.TrayMiddle = 0;
         settings.MoveMonitor ??= new HotkeySetting();
         settings.Groups ??= new List<GroupInfo>();
         settings.Scenes ??= new List<SceneInfo>();
@@ -160,13 +187,28 @@ public class AppSettings
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOpts);
 
-    public void Save()
+    private bool _blockOverwrite;
+    internal bool LoadFailed { get; private set; }
+    internal event Action<bool>? SaveCompleted;
+
+    public bool Save()
     {
         try { SaveOrThrow(); }
-        catch { }   // 保存失败时继续使用内存里的配置
+        catch { SaveCompleted?.Invoke(false); return false; }
+        SaveCompleted?.Invoke(true);
+        return true;
     }
 
-    public void SaveOrThrow() => WriteSnapshot(File);
+    public void EnsureWritable()
+    {
+        if (_blockOverwrite) throw new IOException(L.T("未能读取原配置，已停止覆盖。请检查配置目录后重启。"));
+    }
+
+    public void SaveOrThrow()
+    {
+        EnsureWritable();
+        SaveConfig(File, ToJson());
+    }
 
     public void SaveUndo() => WriteSnapshot(UndoFile);
 
@@ -190,6 +232,11 @@ public class AppSettings
             [nameof(Hide)] = L.T("隐藏当前窗口"), [nameof(ShowLast)] = L.T("显示最近隐藏"),
             [nameof(ShowAll)] = L.T("全部显示"), [nameof(Summon)] = L.T("呼出主窗口"),
             [nameof(Topmost)] = L.T("置顶热键"), [nameof(Opacity)] = L.T("透明度热键"),
+            [nameof(Reference)] = L.T("参考层热键"), [nameof(ReferenceOpacity)] = L.T("参考层不透明度"),
+            [nameof(SnapWindows)] = L.T("窗口吸附"), [nameof(TrayDouble)] = L.T("托盘双击"),
+            [nameof(TrayMiddle)] = L.T("托盘中键"), [nameof(TrayHide)] = L.T("托盘显示隐藏操作"),
+            [nameof(TrayShow)] = L.T("托盘显示全部恢复"), [nameof(TrayGroups)] = L.T("托盘显示分组"),
+            [nameof(TrayScenes)] = L.T("托盘显示场景"),
             [nameof(MoveMonitor)] = L.T("换屏热键"), [nameof(CloseToTray)] = L.T("关闭到托盘"),
             [nameof(AutoStart)] = L.T("开机自动启动"), [nameof(SilentStart)] = L.T("静默启动"),
             [nameof(RClickCloseHide)] = L.T("右键关闭时隐藏"), [nameof(MuteOnHide)] = L.T("隐藏时静音"),

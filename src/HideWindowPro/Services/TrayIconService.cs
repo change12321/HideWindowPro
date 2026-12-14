@@ -10,11 +10,15 @@ public class TrayIconService : IDisposable
     private List<(string Name, Action Toggle)> _groups = new();
     private List<(string Name, Action Toggle)> _scenes = new();
     private int _hiddenCount;
+    private AppSettings _settings;
+    private Action? _releaseLayer;
+    private Action? _last;
 
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
 
-    public TrayIconService(Action openAction, Action showAllAction, Action hideCurrentAction, Action exitAction)
+    public TrayIconService(Action openAction, Action showAllAction, Action hideCurrentAction, Action exitAction, AppSettings settings)
     {
+        _settings = settings;
         _openAction = openAction;
         _showAllAction = showAllAction;
         _hideCurrentAction = hideCurrentAction;
@@ -26,20 +30,41 @@ public class TrayIconService : IDisposable
             Visible = true
         };
         RebuildMenu();
-        _icon.DoubleClick += (_, _) => _openAction();
+        _icon.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == System.Windows.Forms.MouseButtons.Left) InvokeChoice(_settings.TrayDouble);
+        };
+        _icon.MouseClick += (_, e) =>
+        {
+            if (e.Button == System.Windows.Forms.MouseButtons.Middle) InvokeChoice(_settings.TrayMiddle);
+        };
+    }
+
+    private void InvokeChoice(int choice)
+    {
+        switch (choice)
+        {
+            case 1: _openAction(); break;
+            case 2: _showAllAction(); break;
+            case 3: _last?.Invoke(); break;
+            case 4: _releaseLayer?.Invoke(); break;
+        }
     }
 
     /// <summary>统一刷新：分组/场景菜单、隐藏数量角标</summary>
     public void Update(List<(string Name, Action Toggle)> groups,
                        List<(string Name, Action Toggle)> scenes,
-                       int hiddenCount)
+                       int hiddenCount, AppSettings settings, Action last, Action? releaseLayer)
     {
+        _settings = settings;
+        _last = last;
+        _releaseLayer = releaseLayer;
         _groups = groups;
         _scenes = scenes;
         _hiddenCount = hiddenCount;
 
         // 内容没变就不重建：ContextMenuStrip 是重量级对象，每重建一次旧的就多漏一份
-        var sig = L.Current + "|" + hiddenCount + "|" + string.Join("\u0001", groups.Select(g => g.Name))
+        var sig = $"{settings.TrayHide}/{settings.TrayShow}/{settings.TrayGroups}/{settings.TrayScenes}/{releaseLayer != null}/" + L.Current + "|" + hiddenCount + "|" + string.Join("\u0001", groups.Select(g => g.Name))
                    + "|" + string.Join("\u0001", scenes.Select(s => s.Name));
         if (sig != _menuSig)
         {
@@ -63,10 +88,11 @@ public class TrayIconService : IDisposable
         var old = _icon.ContextMenuStrip;
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(_hiddenCount > 0 ? L.F($"打开主窗口（已隐藏 {_hiddenCount}）") : L.T("打开主窗口"), null, (_, _) => _openAction());
-        menu.Items.Add(L.T("隐藏当前窗口"), null, (_, _) => _hideCurrentAction());
-        menu.Items.Add(L.T("显示全部隐藏窗口"), null, (_, _) => _showAllAction());
+        if (_releaseLayer != null) menu.Items.Add(L.T("退出参考层"), null, (_, _) => _releaseLayer?.Invoke());
+        if (_settings.TrayHide) menu.Items.Add(L.T("隐藏当前窗口"), null, (_, _) => _hideCurrentAction());
+        if (_settings.TrayShow) menu.Items.Add(L.T("显示全部隐藏窗口"), null, (_, _) => _showAllAction());
 
-        if (_groups.Count > 0)
+        if (_settings.TrayGroups && _groups.Count > 0)
         {
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             foreach (var (name, toggle) in _groups)
@@ -75,7 +101,7 @@ public class TrayIconService : IDisposable
                 menu.Items.Add(L.F($"组：{name}（切换）"), null, (_, _) => captured());
             }
         }
-        if (_scenes.Count > 0)
+        if (_settings.TrayScenes && _scenes.Count > 0)
         {
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             foreach (var (name, toggle) in _scenes)

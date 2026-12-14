@@ -9,6 +9,16 @@ internal static class StartupRegistration
     private const string Entry = "隐窗助手";
     private static readonly string[] LegacyEntries = { "HideWindowPro", "隐藏助手", "WindowHider" };
 
+    internal static void RemoveOwned()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        if (key == null) return;
+        foreach (var name in LegacyEntries.Append(Entry))
+            if (key.GetValue(name) is string value && Environment.ProcessPath is string exe &&
+                string.Equals(Parse(value).Path, exe, StringComparison.OrdinalIgnoreCase))
+                key.DeleteValue(name, false);
+    }
+
     public static void Apply(AppSettings settings, string? executable)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);

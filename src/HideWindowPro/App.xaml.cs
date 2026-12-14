@@ -21,18 +21,36 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        bool rescue = e.Args.Contains("--recover", StringComparer.OrdinalIgnoreCase);
         bool silentStart = e.Args.Contains("--silent", StringComparer.OrdinalIgnoreCase);
         _showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, "HideWindowPro_ShowRequest");
         _mutex = new Mutex(true, "HideWindowPro_SingleInstance", out var created);
         if (!created)
         {
+            if (rescue)
+            {
+                L.Apply(AppSettings.Load().Language);
+                MessageBox.Show(L.T("程序已在运行，请在设置的维护页执行紧急恢复。"), "baibaiwin");
+            }
             if (!silentStart) _showRequest.Set();
             Shutdown();
             return;
         }
 
-        AppSettings.MigrateLegacy();
+        if (!rescue) AppSettings.MigrateLegacy();
         var settings = AppSettings.Load();
+        if (rescue)
+        {
+            L.Apply(settings.Language);
+            try
+            {
+                bool ok = Maintenance.Rescue();
+                MessageBox.Show(L.T(ok ? "恢复完成。" : "部分项目未恢复，请保留记录并稍后重试。"), "baibaiwin");
+                Shutdown(ok ? 0 : 2);
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "baibaiwin"); Shutdown(2); }
+            return;
+        }
         ThemeService.Apply(settings.Theme);
         L.Apply(settings.Language);
 

@@ -89,6 +89,21 @@ public static class Win32
         catch { }
     }
 
+    [DllImport("kernel32.dll")]
+    private static extern bool HeapSetInformation(IntPtr heap, int infoClass, ref HeapOptions options, nuint size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HeapOptions { public uint Version, Flags; }
+
+    // HeapOptimizeResources asks Windows to decommit unused native heap pages.
+    private static void ReleaseFreeHeapPages()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 3)) return;
+        var options = new HeapOptions { Version = 1 };
+        HeapSetInformation(IntPtr.Zero, 3, ref options, 8);
+    }
+
+
     /// <summary>释放工作集内存（托盘常驻工具常用：把不活跃页换出，任务管理器数字更真实）</summary>
     public static void TrimWorkingSet()
     {
@@ -97,6 +112,7 @@ public static class Win32
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            ReleaseFreeHeapPages();
             using var self = Process.GetCurrentProcess();
             SetProcessWorkingSetSize(self.Handle, (IntPtr)(-1), (IntPtr)(-1));
         }
