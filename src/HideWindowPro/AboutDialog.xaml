@@ -1,0 +1,41 @@
+<Window x:Class="HideWindowPro.AboutDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource UiAboutApp}" Width="484" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        WindowStyle="None" Background="{DynamicResource Bg}" ResizeMode="NoResize">
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="22">
+        <StackPanel>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="✕" IsCancel="True" Style="{StaticResource BtnGhost}" Padding="10,5"
+                        AutomationProperties.Name="{DynamicResource UiDismissAbout}"/>
+                <TextBlock Text="{DynamicResource UiAboutApp}" Foreground="{DynamicResource Text}" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="16" MouseLeftButtonDown="Header_Drag"/>
+            </DockPanel>
+            <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="18" Margin="0,16,0,14">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Border Height="38" Width="38" CornerRadius="11" Background="{DynamicResource Accent}" Margin="0,0,12,0">
+                            <Path Data="M1,10 Q10,-2 19,10 Q10,22 1,10Z M13,10A3,3 0 1 1 7,10A3,3 0 1 1 13,10" Stroke="White" StrokeThickness="1.6" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="baibaiwin" FontSize="19" Foreground="{DynamicResource Text}" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="version" Foreground="{DynamicResource Sub}" FontSize="12"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="github.com/change12321/baibaiwin" Foreground="{DynamicResource Text}" Margin="0,14,0,6"/>
+                    <TextBlock Text="{DynamicResource UiCreditsApp}" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
+                    <WrapPanel Margin="0,14,0,0">
+                        <Button Content="{DynamicResource UiProjectHome}" Style="{StaticResource BtnGhost}" Click="OpenLink" Tag="home" Margin="0,0,6,5"/>
+                        <Button Content="{DynamicResource UiReleasePage}" Style="{StaticResource BtnGhost}" Click="OpenLink" Tag="history" Margin="0,0,6,5"/>
+                        <Button Content="{DynamicResource UiReportIssue}" Style="{StaticResource BtnGhost}" Click="OpenLink" Tag="issues" Margin="0,0,0,5"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="status" Text="{DynamicResource UiManualCheck}" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" LineHeight="19" MinHeight="40" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel Margin="0,12,0,0">
+                <Button x:Name="check" Content="{DynamicResource UiCheckRelease}" Style="{StaticResource BtnPrimary}" Click="Check_Click" Margin="0,0,8,0"/>
+                <Button x:Name="download" Content="{DynamicResource UiVisitDownload}" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Click="OpenLink" Tag="latest"/>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</Window>

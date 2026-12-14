@@ -41,7 +41,9 @@ baibaiwin参考了 Bantam Bit Software 的 **Hide Window Plus**，沿用了右�
 
 默认情况下，配置和恢复记录保存在当前用户的 `%APPDATA%\隐窗助手` 下。导出的 JSON 用于迁移设置，包含分组、场景、热键和已配置的程序路径。当前隐藏窗口和窗口调节记录保存在本机。
 
-在本机有限时段的运行测试中，启动、界面操作和托盘期间未观察到助手进程的联网活动。测试覆盖范围见 [使用说明](docs/使用说明.md#网络观察)。
+点击左下角版本号或「设置 → 常规 → 关于与更新」可查看项目主页、反馈问题和检查更新。仅在手动检查时向 GitHub 查询最新正式版，不自动下载或安装。[网络说明](docs/使用说明.md#网络观察)
+
+![关于与更新](docs/images/about.png)
 
 ## 从源码构建
 
@@ -53,6 +55,6 @@ dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:RuntimeFrameworkVersion=11.0.1
 ```
 
-成品在 `src/HideWindowPro/bin/Release/net11.0-windows/win-x64/publish/baibaiwin.exe`。自包含发布可能需要还原微软运行时包，离线发布前应先缓存所需包。v1.3.21 内置 .NET 11.0.1。首次启动会解压 WPF 运行时到临时目录。
+成品在 `src/HideWindowPro/bin/Release/net11.0-windows/win-x64/publish/baibaiwin.exe`。自包含发布可能需要还原微软运行时包，离线发布前应先缓存所需包。v1.4.0 内置 .NET 11.0.1。首次启动会解压 WPF 运行时到临时目录。
 
 遇到问题可提交 [Issue](https://github.com/change12321/baibaiwin/issues)。请附上 Windows 版本、复现步骤和对应热键，分享日志前请检查是否包含私人窗口标题或路径。

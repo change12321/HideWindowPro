@@ -106,7 +106,6 @@ public partial class MainWindow : Window
         L.Apply(settings.Language);
         _store.SaveFailed += () => NotifyRecoveryProblem(L.T("无法保存窗口恢复记录，请检查配置目录。"));
         InitializeComponent();
-        appVersion.ToolTip = AppSettings.Dir;
         appVersion.Text = $"baibaiwin   ·   v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";
         try   // 用 exe 内嵌图标作为窗口/任务栏图标
         {

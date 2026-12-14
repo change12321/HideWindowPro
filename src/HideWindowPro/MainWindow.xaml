@@ -302,7 +302,10 @@
                         <StackPanel Margin="0,0,6,0">
                         <Border Background="{DynamicResource Card}" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource UiLook}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,0,0,12"/>
+                                <DockPanel Margin="0,0,0,12">
+                                    <Button DockPanel.Dock="Right" Content="{DynamicResource UiAboutApp}" Style="{StaticResource BtnGhost}" Padding="10,5" Click="About_Click"/>
+                                    <TextBlock Text="{DynamicResource UiLook}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </DockPanel>
                             <DockPanel LastChildFill="False">
                                 <TextBlock Text="{DynamicResource UiInterfaceLanguage}" Foreground="{DynamicResource Text}"
                                            FontSize="13" VerticalAlignment="Center" Margin="0,0,14,0"/>
@@ -724,7 +727,13 @@
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Bottom">
                             <Border Background="{DynamicResource Line}" Height="1" Margin="8,0,8,10"/>
-                            <TextBlock x:Name="appVersion" HorizontalAlignment="Center" Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,2,0,4"/>
+                            <Button Style="{StaticResource NavButton}" Background="Transparent" Padding="4,6" Click="About_Click"
+                                    ToolTip="{DynamicResource UiAboutApp}" AutomationProperties.Name="{DynamicResource UiAboutApp}">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="appVersion" Foreground="{DynamicResource Sub}" FontSize="11"/>
+                                    <TextBlock Text="  ↗" Foreground="{DynamicResource Accent}" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                         <StackPanel>
                             <Button x:Name="NavMain" AutomationProperties.Name="{DynamicResource UiHiddenWindows}" Style="{StaticResource NavButton}"

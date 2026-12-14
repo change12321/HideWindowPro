@@ -6,6 +6,8 @@ Hide, restore, pin and adjust the opacity of Windows application windows. baibai
 
 [Download the Windows x64 EXE](https://github.com/change12321/baibaiwin/releases/latest)
 
+Click the version in the sidebar to open **About & updates**. Only **Check for updates** queries GitHub for a stable release. Download and installation are manual.
+
 ## Quick start
 
 1. Run the downloaded EXE. The build is self-contained and the executable is unsigned.
